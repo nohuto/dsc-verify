@@ -18,6 +18,7 @@ import {
   parseMessageIds,
   readAuditEvent,
   recordLogMessages,
+  recordRefusedCopy,
   removeLogMessage,
   resetLogPosting,
   setLogDeliveryState,
@@ -25,6 +26,7 @@ import {
 } from '../ledger/audit-ledger';
 import type { AuditRow } from '../ledger/audit-ledger';
 import {
+  ensureCleanupScheduled,
   readSettings,
   recordPanel,
   setSweepCursor,
@@ -35,14 +37,22 @@ import {
   createMessage,
   deleteMessage,
   editMessage,
+  getChannel,
+  getGuild,
+  getGuildMember,
   getUser,
   listChannelMessages,
 } from '../providers/discord-rest';
 import type { ChannelMessage, RestOutcome } from '../providers/discord-rest';
 import { VERIFY_BUTTON_CUSTOM_ID } from '../../shared/slash-commands';
+import { canReadHistory } from './guild-preflight';
 import { deferForRateLimit, deferWithBackoff } from './job-context';
 import type { JobContext, JobRunResult } from './job-context';
-import { LOG_NONCE_WINDOW_MS, MAX_DELIVERY_ATTEMPTS } from './retry-schedule';
+import {
+  CLEANUP_INTERVAL_MS,
+  LOG_NONCE_WINDOW_MS,
+  MAX_DELIVERY_ATTEMPTS,
+} from './retry-schedule';
 
 const RECONCILE_PAGE_LIMIT = 100;
 const RECONCILE_PAGES_PER_RUN = 3;
@@ -86,9 +96,13 @@ function audienceMessage(event: AuditRow, profile: LogProfile | undefined) {
   );
 }
 
-function needsReconcile(event: AuditRow, nowMs: number): boolean {
+function shouldSkipPost(event: AuditRow, nowMs: number): boolean {
   const nonceExpired = nowMs - (event.posted_at ?? nowMs) > LOG_NONCE_WINDOW_MS;
-  return event.delivery_state === 'erasing' || nonceExpired;
+  return (
+    event.delivery_state === 'erasing' ||
+    nonceExpired ||
+    isRetentionExpired(event.expires_at, nowMs)
+  );
 }
 
 export async function runLogPostJob(
@@ -103,7 +117,7 @@ export async function runLogPostJob(
   if (
     event !== null &&
     profileId !== null &&
-    !needsReconcile(event, context.nowMs())
+    !shouldSkipPost(event, context.nowMs())
   ) {
     const user = await getUser(rest, profileId);
     if (user.kind === 'rate_limited')
@@ -122,8 +136,13 @@ export async function runLogPostJob(
   if (event.delivery_state === 'posting')
     setLogDeliveryState(store, event.id, 'ambiguous');
 
-  if (needsReconcile(event, nowMs)) {
-    enqueueLogReconcile(store, event.id, nowMs);
+  if (shouldSkipPost(event, nowMs)) {
+    if (event.posted_at === null) {
+      finishJob(store, job, { state: 'cancelled', result: 'expired', nowMs });
+      return 'continue';
+    }
+    if (event.delivery_state !== 'erasing')
+      enqueueLogReconcile(store, event.id, nowMs);
     finishJob(store, job, { state: 'done', result: 'reconciling', nowMs });
     return 'continue';
   }
@@ -166,6 +185,35 @@ export async function runLogPostJob(
       });
       return 'continue';
   }
+}
+
+// discord also returns an empty page when READ_MESSAGE_HISTORY is missing
+async function checkHistoryAccess({
+  config,
+  rest,
+}: JobContext): Promise<RestOutcome<boolean>> {
+  const member = await getGuildMember(
+    rest,
+    config.guildId,
+    config.applicationId,
+  );
+  if (member.kind !== 'ok') return member;
+  const guild = await getGuild(rest, config.guildId);
+  if (guild.kind !== 'ok') return guild;
+  const channel = await getChannel(rest, config.logChannelId);
+  if (channel.kind !== 'ok') return channel;
+  return {
+    kind: 'ok',
+    value:
+      channel.value.guildId === config.guildId &&
+      canReadHistory({
+        guildId: config.guildId,
+        userId: config.applicationId,
+        roles: guild.value.roles,
+        roleIds: member.value.roleIds,
+        channel: channel.value,
+      }),
+  };
 }
 
 export async function runLogReconcileJob(
@@ -212,6 +260,15 @@ export async function runLogReconcileJob(
       saveProgress();
       return deferDelivery(context, job, event.id);
     }
+    if (listed.value.length === 0 && event.delivery_state === 'erasing') {
+      const access = await checkHistoryAccess(context);
+      if (access.kind !== 'ok' || !access.value) {
+        saveProgress();
+        return access.kind === 'rate_limited'
+          ? deferForRateLimit(context, job, access)
+          : deferDelivery(context, job, event.id);
+      }
+    }
 
     for (const message of sortOldestFirst(listed.value)) {
       cursor = message.id;
@@ -251,6 +308,18 @@ function deferDelivery(
 ): JobRunResult {
   if (job.attempts + 1 < MAX_DELIVERY_ATTEMPTS)
     return deferWithBackoff(context, job);
+  if (
+    job.kind === 'log_reconcile' &&
+    readAuditEvent(context.store, eventId)?.delivery_state === 'erasing'
+  ) {
+    const nowMs = context.nowMs();
+    rescheduleJob(context.store, job, {
+      nextRunAt: nowMs + CLEANUP_INTERVAL_MS,
+      countAttempt: false,
+      nowMs,
+    });
+    return 'continue';
+  }
   setLogDeliveryState(context.store, eventId, 'unresolved');
   finishJob(context.store, job, {
     state: 'unresolved',
@@ -265,6 +334,21 @@ export async function runLogDeleteJob(
   job: JobRow,
 ): Promise<JobRunResult> {
   const { store, config, rest } = context;
+  if (job.payload !== null) {
+    const result = await deleteMessage(rest, {
+      channelId: config.logChannelId,
+      messageId: job.payload,
+    });
+    if (result.kind === 'rate_limited')
+      return deferForRateLimit(context, job, result);
+    const removed = result.kind === 'ok' || result.kind === 'not_found';
+    finishJob(store, job, {
+      state: removed ? 'done' : 'unresolved',
+      result: removed ? 'deleted' : 'delete_failed',
+      nowMs: context.nowMs(),
+    });
+    return 'continue';
+  }
   const event =
     job.event_id === null ? null : readAuditEvent(store, job.event_id);
   if (event === null) {
@@ -377,9 +461,12 @@ export async function runLogSweepJob(
         if (deleted.kind === 'ok' || deleted.kind === 'not_found') {
           removeLogMessage(store, eventId, message.id);
         } else if (
-          deleted.kind !== 'forbidden' &&
-          deleted.kind !== 'rejected'
+          deleted.kind === 'forbidden' ||
+          deleted.kind === 'rejected'
         ) {
+          recordRefusedCopy(store, eventId, message.id, context.nowMs());
+          ensureCleanupScheduled(store, context.nowMs() + CLEANUP_INTERVAL_MS);
+        } else {
           return finishSweep('cancelled', 'sweep_deferred');
         }
       }

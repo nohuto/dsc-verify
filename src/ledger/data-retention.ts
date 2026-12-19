@@ -9,7 +9,6 @@ import {
   parseMessageIds,
 } from './audit-ledger';
 import type { StaffCommandResult } from './audit-ledger';
-import { hasOpenEventJob } from './job-queue';
 import type { Store } from './sqlite';
 import { execute, selectAll, selectOne, updatedRows } from './sqlite';
 
@@ -145,7 +144,8 @@ export function runCleanup(
     execute(
       store,
       `DELETE FROM jobs
-       WHERE id IN (SELECT id FROM jobs WHERE state = 'unresolved' AND updated_at <= ? LIMIT ?)`,
+       WHERE id IN (SELECT id FROM jobs WHERE state = 'unresolved' AND updated_at <= ?
+         AND kind != 'log_delete' LIMIT ?)`,
       nowMs - AUDIT_RETENTION_MS,
       batchSize,
     );
@@ -159,14 +159,15 @@ export function runCleanup(
          )`,
     );
 
-    // skip events whose deletion discord refused until their job expires, later ones keep moving
     const expired = selectAll<{ id: string; message_ids: string }>(
       store,
       `SELECT id, message_ids FROM audit_events
        WHERE expires_at <= ?
-         AND id NOT IN (
-           SELECT event_id FROM jobs
-           WHERE kind = 'log_delete' AND state = 'unresolved' AND event_id IS NOT NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM jobs WHERE event_id = audit_events.id AND (
+             (kind = 'log_delete' AND state IN ('queued', 'running', 'unresolved'))
+             OR (audit_events.message_ids = '[]' AND state IN ('queued', 'running'))
+           )
          )
        LIMIT ?`,
       nowMs,
@@ -175,7 +176,7 @@ export function runCleanup(
     for (const event of expired) {
       if (parseMessageIds(event.message_ids).length > 0) {
         enqueueLogDelete(store, event.id, nowMs);
-      } else if (!hasOpenEventJob(store, event.id, null)) {
+      } else {
         deleteAuditEvent(store, event.id);
       }
     }

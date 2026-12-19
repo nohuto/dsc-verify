@@ -13,6 +13,22 @@ export const VERIFICATION_STATES = [
 
 export type VerificationState = (typeof VERIFICATION_STATES)[number];
 
+export const RESTART_HINT =
+  'press "Verify" in Discord to get a new link and finish it in the same browser.';
+
+export const STATE_MESSAGES: Readonly<Record<VerificationState, string>> = {
+  awaiting_oauth: 'Sign in with the Discord account you use on this server.',
+  awaiting_challenge: 'Your account is confirmed, one browser check is left.',
+  validating: 'This takes a few seconds.',
+  grant_queued: 'You passed, your role is being added, this can take a moment.',
+  verified:
+    'Your role is added, you can close this page and go back to Discord.',
+  blocked:
+    "This verification can't continue, if you think that's a mistake, contact staff through 'Help' below.",
+  expired: `This verification has expired, ${RESTART_HINT}`,
+  cancelled: `This verification was cancelled, ${RESTART_HINT}`,
+};
+
 export const PUBLIC_CODES = [
   'wrong_account',
   'oauth_denied',

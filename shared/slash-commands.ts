@@ -119,7 +119,14 @@ export const COMMANDS: readonly CommandDefinition[] = [
         type: OPTION_TYPE_SUB_COMMAND,
         name: 'delete-data',
         description: "Erase a member's verification data and log copies",
-        options: [memberOption(true), REASON_OPTION],
+        options: [
+          memberOption(true),
+          {
+            ...REASON_OPTION,
+            description:
+              'Reason required to confirm erasure. The bot discards it.',
+          },
+        ],
       },
     ],
   },

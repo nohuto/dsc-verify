@@ -6,7 +6,6 @@ import type { Store } from './sqlite';
 import { selectOne } from './sqlite';
 
 export type MemberStatus = {
-  readonly generation: number | null;
   readonly desiredRole: string | null;
   readonly sessionState: string | null;
   readonly latestRoleJob: {
@@ -31,7 +30,6 @@ export function readMemberStatus(store: Store, userId: string): MemberStatus {
     userId,
   );
   return {
-    generation: member?.generation ?? null,
     desiredRole: member?.desired_role ?? null,
     sessionState: session?.state ?? null,
     latestRoleJob: job ?? null,
@@ -42,7 +40,6 @@ export type ConfigurationStatus = {
   readonly paused: boolean;
   readonly pauseReason: string | null;
   readonly queuedJobs: number;
-  readonly oldestDueAtMs: number | null;
   readonly unresolvedJobs: number;
   readonly unresolvedLogEvents: number;
   readonly panelConfigured: boolean;
@@ -52,12 +49,10 @@ export function readConfigurationStatus(store: Store): ConfigurationStatus {
   const settings = readSettings(store);
   const jobs = selectOne<{
     queued: number;
-    oldest: number | null;
     unresolved: number;
   }>(
     store,
     `SELECT count(*) FILTER (WHERE state IN ('queued', 'running')) AS queued,
-       min(next_run_at) FILTER (WHERE state IN ('queued', 'running')) AS oldest,
        count(*) FILTER (WHERE state = 'unresolved') AS unresolved
      FROM jobs`,
   );
@@ -69,7 +64,6 @@ export function readConfigurationStatus(store: Store): ConfigurationStatus {
     paused: settings.paused !== 0,
     pauseReason: settings.pause_reason,
     queuedJobs: jobs?.queued ?? 0,
-    oldestDueAtMs: jobs?.oldest ?? null,
     unresolvedJobs: jobs?.unresolved ?? 0,
     unresolvedLogEvents: logs?.total ?? 0,
     panelConfigured: settings.panel_message_id !== null,

@@ -9,6 +9,7 @@ import {
   parseReply,
   pollDelay,
   readCapability,
+  readServerReply,
   withWait,
 } from './status-view';
 import type { Fetched, Phase, Problem, Reply, View } from './status-view';
@@ -215,6 +216,7 @@ function showProblem(problem: Problem): void {
     restart(problem);
     return;
   }
+  if (phase === 'final') return;
   if (status) {
     show({ ...status, ...problem });
     return;
@@ -293,35 +295,41 @@ function submit(token: string): void {
       undefined,
       true,
     );
-    // a lost reply may hide a queued grant, the session read tells, a second submit would not
-    apply(
-      parseReply(
-        (await call(ROUTES.verify, { token })) ?? (await call(ROUTES.session)),
-      ),
-    );
+    const reply = readServerReply(await call(ROUTES.verify, { token }));
+    if (reply) return apply(reply);
+    const readback = parseReply(await call(ROUTES.session));
+    if ('problem' in readback) {
+      removeWidget();
+      status = undefined;
+      phase = undefined;
+    }
+    apply(readback);
   });
 }
 
 function loadTurnstile(): Promise<Turnstile> {
   turnstileLoad ??= new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    const fail = (): void => {
+    const finish = (api?: Turnstile): void => {
+      window.clearTimeout(timeout);
+      script.onerror = null;
+      script.onload = null;
+      if (api) return resolve(api);
       script.remove();
       turnstileLoad = undefined;
       reject(new Error('Turnstile did not load'));
     };
+    const timeout = window.setTimeout(finish, REQUEST_TIMEOUT_MS);
     script.src = TURNSTILE_URL;
-    script.addEventListener('error', fail);
-    script.addEventListener('load', () => {
-      if (window.turnstile) resolve(window.turnstile);
-      else fail();
-    });
+    script.onerror = () => finish();
+    script.onload = () => finish(window.turnstile);
     document.head.append(script);
   });
   return turnstileLoad;
 }
 
 function widgetFailed(): void {
+  if (phase !== 'challenge') return;
   paint(
     {
       heading: 'Browser check',

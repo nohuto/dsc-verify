@@ -1,4 +1,8 @@
-import { auditExpiresAtMs, createEventId } from '../audit/audit-events';
+import {
+  auditExpiresAtMs,
+  createEventId,
+  isRetentionExpired,
+} from '../audit/audit-events';
 import type { AuditKind } from '../audit/audit-events';
 import { insertJob } from './job-queue';
 import type { Store } from './sqlite';
@@ -127,7 +131,8 @@ export function recordLogMessages(
       isErasing ? 'erasing' : 'delivered',
       eventId,
     );
-    if (isErasing) enqueueLogDelete(store, eventId, nowMs);
+    if (isErasing || isRetentionExpired(event.expires_at, nowMs))
+      enqueueLogDelete(store, eventId, nowMs);
   });
 }
 
@@ -234,11 +239,43 @@ export function deleteAuditEvent(store: Store, eventId: string): void {
   execute(store, 'DELETE FROM audit_events WHERE id = ?', eventId);
 }
 
+export function recordRefusedCopy(
+  store: Store,
+  eventId: string,
+  messageId: string,
+  nowMs: number,
+): void {
+  const event = readAuditEvent(store, eventId);
+  if (event && parseMessageIds(event.message_ids).includes(messageId)) {
+    enqueueLogDelete(store, eventId, nowMs);
+    return;
+  }
+  execute(
+    store,
+    `INSERT INTO jobs (id, operation_key, kind, state, payload, result, created_at, updated_at)
+     VALUES (?, ?, 'log_delete', 'unresolved', ?, 'delete_refused', ?, ?)
+     ON CONFLICT (operation_key) DO NOTHING`,
+    crypto.randomUUID(),
+    `sweep-delete:${messageId}`,
+    messageId,
+    nowMs,
+    nowMs,
+  );
+}
+
 export function requestLogSweep(store: Store, nowMs: number): void {
-  insertJob(store, {
+  const inserted = insertJob(store, {
     operationKey: `log-sweep:${Math.floor(nowMs / 86_400_000)}`,
     kind: 'log_sweep',
     nextRunAt: nowMs,
     nowMs,
   });
+  if (inserted)
+    execute(
+      store,
+      `UPDATE jobs SET state = 'queued', next_run_at = ?, attempts = 0, result = NULL, updated_at = ?
+       WHERE kind = 'log_delete' AND state = 'unresolved'`,
+      nowMs,
+      nowMs,
+    );
 }

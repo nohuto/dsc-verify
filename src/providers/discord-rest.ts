@@ -1,6 +1,8 @@
 import type { MemberSnapshot } from '../admission/admission-rules';
 import { bits, id, record } from './discord-fields';
 import { decodeMember, optionalId } from './discord-interactions';
+import { discordRoute } from './discord-rate-limits';
+import type { DiscordRateLimits } from './discord-rate-limits';
 
 export const DISCORD_API_BASE = 'https://discord.com/api/v10';
 
@@ -30,6 +32,7 @@ export type RestOutcome<T> =
 export type RestContext = {
   readonly botToken: string;
   readonly timeoutMs?: number;
+  readonly limits?: DiscordRateLimits;
 };
 
 export type RoleSummary = {
@@ -171,6 +174,10 @@ async function botRequest<T>(
   noContent?: { readonly value: T },
 ): Promise<RestOutcome<T>> {
   const mutation = method !== 'GET';
+  const route = discordRoute(method, path);
+  const remaining = context.limits?.remaining(route) ?? 0;
+  if (remaining > 0)
+    return { kind: 'rate_limited', retryAfterMs: remaining, scope: 'route' };
   try {
     const headers = new Headers({
       Authorization: `Bot ${context.botToken}`,
@@ -186,7 +193,18 @@ async function botRequest<T>(
       signal: AbortSignal.timeout(context.timeoutMs ?? UPSTREAM_TIMEOUT_MS),
       redirect: 'manual',
     });
-    if (!response.ok) return await restFailure(response, mutation);
+    const failure = response.ok
+      ? undefined
+      : await restFailure(response, mutation);
+    context.limits?.observe(
+      route,
+      response.headers.get('X-RateLimit-Bucket'),
+      failure?.kind === 'rate_limited' &&
+        (failure.scope === 'route' || failure.scope === 'shared')
+        ? failure.retryAfterMs
+        : undefined,
+    );
+    if (failure) return failure;
     if (noContent !== undefined) {
       await discardBody(response);
       if (response.status !== 200 && response.status !== 204)

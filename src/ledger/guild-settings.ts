@@ -93,6 +93,13 @@ export function requestPanel(
     readonly nowMs: number;
   },
 ): StaffCommandResult {
+  const pending = selectOne<{ id: string }>(
+    store,
+    `SELECT id FROM jobs
+     WHERE next_run_at IS NOT NULL AND kind = 'panel' AND payload = ? LIMIT 1`,
+    input.channelId,
+  );
+  if (pending !== undefined) return { kind: 'duplicate' };
   const inserted = insertJob(store, {
     operationKey: `panel:${input.operationId}`,
     kind: 'panel',

@@ -149,6 +149,15 @@ export function computeChannelPermissions(options: {
     : (permissions & ~member.deny) | member.allow;
 }
 
+export function canReadHistory(
+  options: Parameters<typeof computeChannelPermissions>[0],
+): boolean {
+  return hasAllPermissions(
+    computeChannelPermissions(options),
+    PERMISSION_VIEW_CHANNEL | PERMISSION_READ_MESSAGE_HISTORY,
+  );
+}
+
 function isBotOwner(snapshot: PreflightSnapshot): boolean {
   return snapshot.botUserId === snapshot.guildOwnerId;
 }

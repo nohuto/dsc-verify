@@ -4,6 +4,7 @@ import {
   DISCORD_AUTHORIZE_URL,
   ENTRY_FRAGMENT_KEY,
   PUBLIC_CODES,
+  STATE_MESSAGES,
   VERIFICATION_STATES,
 } from '../shared/browser-contract';
 import type {
@@ -33,57 +34,45 @@ export type View = {
   readonly guidance: string;
 };
 
-const VIEWS: Record<VerificationState, View> = {
+const VIEWS: Record<VerificationState, Omit<View, 'message'>> = {
   awaiting_oauth: {
     phase: 'oauth',
     heading: 'Sign in with Discord',
-    message: 'Sign in with the Discord account you use on this server.',
     guidance: '',
   },
   awaiting_challenge: {
     phase: 'challenge',
     heading: 'Browser check',
-    message: 'Your account is confirmed, one quick browser check is left.',
     guidance: 'It usually passes by itself, if a checkbox shows up, select it.',
   },
   validating: {
     phase: 'progress',
     heading: 'Checking your result',
-    message: 'This takes a few seconds.',
     guidance: '',
   },
   grant_queued: {
     phase: 'progress',
     heading: 'Adding your role',
-    message: 'You passed, your role is being added, this can take a moment.',
     guidance: '',
   },
   verified: {
     phase: 'final',
     heading: 'You are verified',
-    message:
-      'Your role is added, you can close this page and go back to Discord.',
     guidance: '',
   },
   blocked: {
     phase: 'final',
     heading: 'Verification stopped',
-    message:
-      "This verification can't continue, if you think that's a mistake, contact staff through 'Help' below.",
     guidance: '',
   },
   expired: {
     phase: 'final',
     heading: 'Link expired',
-    message:
-      'This verification has expired, press "Verify" in Discord to get a new link and finish it in the same browser.',
     guidance: '',
   },
   cancelled: {
     phase: 'final',
     heading: 'Verification cancelled',
-    message:
-      'This verification was cancelled, press "Verify" in Discord to get a new link and finish it in the same browser.',
     guidance: '',
   },
 };
@@ -132,15 +121,16 @@ export function parseStatus(body: unknown): StatusResponse | undefined {
   const challenge = parseChallenge(body['challenge']);
   return {
     state,
-    message: text(body['message']) ?? VIEWS[state].message,
+    message: text(body['message']) ?? STATE_MESSAGES[state],
     ...(csrfToken && { csrfToken }),
     ...(challenge && { challenge }),
   };
 }
 
-// undefined = request never produced a response
-export function parseReply(fetched: Fetched | undefined): Reply {
-  if (!fetched) return { problem: { message: NETWORK_ERROR, restart: false } };
+export function readServerReply(
+  fetched: Fetched | undefined,
+): Reply | undefined {
+  if (!fetched) return undefined;
   const status = parseStatus(fetched.body);
   if (status) return { status };
   const fields = isRecord(fetched.body) ? fetched.body : {};
@@ -148,7 +138,8 @@ export function parseReply(fetched: Fetched | undefined): Reply {
   const restart =
     code === 'restart_required' || fetched.http === 401 || fetched.http === 410;
   const fallback = restart ? SESSION_LOST : GENERIC_ERROR;
-  if (!code) return { problem: { message: fallback, restart } };
+  if (!code)
+    return restart ? { problem: { message: fallback, restart } } : undefined;
   const retryAfterSeconds = seconds(fields['retryAfterSeconds']);
   return {
     problem: {
@@ -157,6 +148,17 @@ export function parseReply(fetched: Fetched | undefined): Reply {
       ...(retryAfterSeconds && { retryAfterSeconds }),
     },
   };
+}
+
+export function parseReply(fetched: Fetched | undefined): Reply {
+  return (
+    readServerReply(fetched) ?? {
+      problem: {
+        message: fetched ? GENERIC_ERROR : NETWORK_ERROR,
+        restart: false,
+      },
+    }
+  );
 }
 
 // returns the normalized URL, what gets navigated to is exactly what was validated

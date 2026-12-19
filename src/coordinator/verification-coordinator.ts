@@ -38,6 +38,7 @@ import {
   getGuildMember,
 } from '../providers/discord-rest';
 import type { ChannelSummary } from '../providers/discord-rest';
+import { DiscordRateLimits } from '../providers/discord-rate-limits';
 import { evaluatePreflight } from './guild-preflight';
 import type { PreflightSnapshot } from './guild-preflight';
 import { deferWithBackoff } from './job-context';
@@ -90,10 +91,12 @@ type RpcInput<F extends (store: Store, input: never) => unknown> = Omit<
 
 export class VerificationCoordinator extends DurableObject<Env> {
   private readonly store: Store;
+  private readonly limits: DiscordRateLimits;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.store = ctx.storage;
+    this.limits = new DiscordRateLimits(ctx.storage.kv);
     ensureSchema(this.store);
   }
 
@@ -286,7 +289,7 @@ export class VerificationCoordinator extends DurableObject<Env> {
     return {
       store: this.store,
       config: result.config,
-      rest: { botToken: result.config.discordBotToken },
+      rest: { botToken: result.config.discordBotToken, limits: this.limits },
       nowMs: () => Date.now(),
       random: () => Math.random(),
     };

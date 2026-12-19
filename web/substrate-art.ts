@@ -133,7 +133,7 @@ function substrate(
 export function mountArt(el: HTMLElement, main: HTMLElement): void {
   const seed = (Math.random() * 1e6) | 0;
   const narrow = matchMedia('(max-width: 51rem)');
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
   let drawn = { w: 0, h: 0 };
   let raf = 0;
 
@@ -157,6 +157,7 @@ export function mountArt(el: HTMLElement, main: HTMLElement): void {
     let start = 0;
     let done = 0;
     const loop = (now: number): void => {
+      if (animate && still.matches) return draw(false);
       start ||= now;
       const goal = animate ? (now - start) / 2500 : 1;
       const end = performance.now() + 8;
@@ -167,7 +168,7 @@ export function mountArt(el: HTMLElement, main: HTMLElement): void {
     raf = requestAnimationFrame(loop);
   };
 
-  draw(!still);
+  draw(!still.matches);
   narrow.addEventListener('change', () => draw(false));
 
   let timer: number | undefined;
