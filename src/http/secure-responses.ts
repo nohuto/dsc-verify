@@ -20,7 +20,10 @@ export function jsonResponse(
 ): Response {
   const responseHeaders = securityHeaders(headers);
   responseHeaders.set('Content-Type', 'application/json; charset=utf-8');
-  return new Response(JSON.stringify(body), { status, headers: responseHeaders });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: responseHeaders,
+  });
 }
 
 export function errorResponse(
@@ -34,7 +37,8 @@ export function errorResponse(
 function hasForbiddenRedirectCharacters(value: string): boolean {
   for (const character of value) {
     const code = character.charCodeAt(0);
-    if (character === '\\' || code <= 32 || (code >= 127 && code <= 159)) return true;
+    if (character === '\\' || code <= 32 || (code >= 127 && code <= 159))
+      return true;
   }
   return false;
 }

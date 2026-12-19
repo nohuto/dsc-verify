@@ -10,7 +10,8 @@ import { cancelOpenSessions } from './session-ledger';
 import type { Store } from './sqlite';
 import { execute, selectOne, updatedRows } from './sqlite';
 
-type ResetResult = StaffCommandResult | { readonly kind: 'queued_with_uncertainty' };
+type ResetResult =
+  StaffCommandResult | { readonly kind: 'queued_with_uncertainty' };
 
 function reconcileKey(userId: string): string {
   return `reconcile:${userId}`;
@@ -63,7 +64,11 @@ export function scheduleReconcile(
   });
 }
 
-function restartOpenReconcile(store: Store, userId: string, nowMs: number): void {
+function restartOpenReconcile(
+  store: Store,
+  userId: string,
+  nowMs: number,
+): void {
   execute(
     store,
     `UPDATE jobs
@@ -91,7 +96,12 @@ export function requestStaffGrant(
     const { operationId, userId, nowMs } = input;
     if (hasOperation(store, operationId)) return { kind: 'duplicate' };
 
-    const { generation, revision } = advanceRoleIntent(store, userId, 'present', nowMs);
+    const { generation, revision } = advanceRoleIntent(
+      store,
+      userId,
+      'present',
+      nowMs,
+    );
     insertJob(store, {
       operationKey: `grant:staff:${operationId}`,
       kind: 'grant',
@@ -142,7 +152,12 @@ export function resetMember(
       nowMs,
       userId,
     );
-    const { generation, revision } = advanceRoleIntent(store, userId, 'absent', nowMs);
+    const { generation, revision } = advanceRoleIntent(
+      store,
+      userId,
+      'absent',
+      nowMs,
+    );
 
     cancelOpenSessions(store, userId);
     const hadUncertainty = hasUncertainRoleMutation(store, userId);
@@ -184,13 +199,20 @@ export function resetMember(
       },
       nowMs,
     );
-    return hadUncertainty ? { kind: 'queued_with_uncertainty' } : { kind: 'queued' };
+    return hadUncertainty
+      ? { kind: 'queued_with_uncertainty' }
+      : { kind: 'queued' };
   });
 }
 
-export function confirmGrant(store: Store, job: JobRow, nowMs: number): boolean {
+export function confirmGrant(
+  store: Store,
+  job: JobRow,
+  nowMs: number,
+): boolean {
   return store.transactionSync(() => {
-    if (!finishJob(store, job, { state: 'done', result: 'confirmed', nowMs })) return false;
+    if (!finishJob(store, job, { state: 'done', result: 'confirmed', nowMs }))
+      return false;
     if (job.session_id !== null) {
       execute(
         store,
@@ -227,7 +249,8 @@ export function abandonGrant(
 ): void {
   store.transactionSync(() => {
     const { outcome, sessionState, nowMs } = input;
-    if (!finishJob(store, job, { state: 'cancelled', result: outcome, nowMs })) return;
+    if (!finishJob(store, job, { state: 'cancelled', result: outcome, nowMs }))
+      return;
     if (job.session_id !== null) {
       execute(
         store,
@@ -257,7 +280,10 @@ export function abandonGrant(
       insertAuditEvent(
         store,
         {
-          kind: sessionState === 'expired' ? 'admission_expired' : 'admission_blocked',
+          kind:
+            sessionState === 'expired'
+              ? 'admission_expired'
+              : 'admission_blocked',
           subjectId: job.user_id,
           actorId: job.actor_id,
           outcome,
@@ -312,7 +338,10 @@ export function readLatestGrant(
   userId: string,
   revision: number,
 ): LatestGrant | null {
-  const grant = selectOne<{ deadline_at: number | null; actor_id: string | null }>(
+  const grant = selectOne<{
+    deadline_at: number | null;
+    actor_id: string | null;
+  }>(
     store,
     `SELECT deadline_at, actor_id FROM jobs
      WHERE user_id = ? AND kind = 'grant' AND role_revision = ?

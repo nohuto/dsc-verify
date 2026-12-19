@@ -1,5 +1,9 @@
 import { CSRF_HEADER } from '../../shared/browser-contract';
-import type { PublicCode, StatusResponse, VerificationState } from '../../shared/browser-contract';
+import type {
+  PublicCode,
+  StatusResponse,
+  VerificationState,
+} from '../../shared/browser-contract';
 import { digestToken, randomToken } from '../crypto/canonical-encoding';
 import {
   deriveToken,
@@ -10,10 +14,22 @@ import {
 import { createPkcePair } from '../crypto/pkce';
 import type { VerificationCoordinator } from '../coordinator/verification-coordinator';
 import type { AppConfig } from '../deployment-config';
-import { MAX_BROWSER_BODY_BYTES, parseJson, readBoundedBody } from '../http/bounded-body';
-import { BROWSER_COOKIE_NAME, buildBrowserCookie, readCookie } from '../http/browser-cookie';
+import {
+  MAX_BROWSER_BODY_BYTES,
+  parseJson,
+  readBoundedBody,
+} from '../http/bounded-body';
+import {
+  BROWSER_COOKIE_NAME,
+  buildBrowserCookie,
+  readCookie,
+} from '../http/browser-cookie';
 import { hasExactOrigin, hasJsonContentType } from '../http/request-guards';
-import { errorResponse, jsonResponse, redirectResponse } from '../http/secure-responses';
+import {
+  errorResponse,
+  jsonResponse,
+  redirectResponse,
+} from '../http/secure-responses';
 import type { AttemptStatus } from '../ledger/session-ledger';
 import { record } from '../providers/discord-fields';
 import {
@@ -51,7 +67,8 @@ const STATE_MESSAGES: Readonly<Record<VerificationState, string>> = {
   awaiting_challenge: 'Your account is confirmed, one browser check is left.',
   validating: 'This takes a few seconds.',
   grant_queued: 'You passed, your role is being added, this can take a moment.',
-  verified: 'Your role is added, you can close this page and go back to Discord.',
+  verified:
+    'Your role is added, you can close this page and go back to Discord.',
   blocked:
     "This verification can't continue, if you think that's a mistake, contact staff through 'Help' below.",
   expired: `This verification has expired, ${RESTART_HINT}`,
@@ -59,11 +76,13 @@ const STATE_MESSAGES: Readonly<Record<VerificationState, string>> = {
 };
 
 const CODE_MESSAGES: Partial<Readonly<Record<PublicCode, string>>> = {
-  wrong_account: "That's a different Discord account, sign in with the one you use on this server.",
+  wrong_account:
+    "That's a different Discord account, sign in with the one you use on this server.",
   oauth_denied: 'Discord sign-in was cancelled, you can try again.',
   oauth_failed: "Discord sign-in didn't finish, you can try again.",
   challenge_failed: "The browser check didn't pass, you can try again.",
-  challenge_unavailable: "The browser check isn't available right now, try again in a moment.",
+  challenge_unavailable:
+    "The browser check isn't available right now, try again in a moment.",
   rate_limited: 'Too many attempts.',
 };
 
@@ -79,11 +98,17 @@ function restartResponse(status: number): Response {
 }
 
 function invalidRequestResponse(): Response {
-  return errorResponse(400, { code: 'invalid_request', message: "The request wasn't valid." });
+  return errorResponse(400, {
+    code: 'invalid_request',
+    message: "The request wasn't valid.",
+  });
 }
 
 function forbiddenResponse(): Response {
-  return errorResponse(403, { code: 'forbidden', message: "This request wasn't allowed." });
+  return errorResponse(403, {
+    code: 'forbidden',
+    message: "This request wasn't allowed.",
+  });
 }
 
 function retryAfterSeconds(retryAfterMs: number): number {
@@ -134,7 +159,8 @@ async function buildStatus(
   const { handle, expirySeconds } = browser;
   const tokenOptions = { ...capabilityOptions(context), handle, expirySeconds };
   const message =
-    (status.code === null ? undefined : CODE_MESSAGES[status.code]) ?? STATE_MESSAGES[status.state];
+    (status.code === null ? undefined : CODE_MESSAGES[status.code]) ??
+    STATE_MESSAGES[status.state];
 
   return {
     state: status.state,
@@ -154,7 +180,9 @@ async function buildStatus(
   };
 }
 
-async function readJsonObject(request: Request): Promise<Readonly<Record<string, unknown>> | null> {
+async function readJsonObject(
+  request: Request,
+): Promise<Readonly<Record<string, unknown>> | null> {
   const body = await readBoundedBody(request, MAX_BROWSER_BODY_BYTES);
   if (!body.ok) return null;
   const parsed = parseJson(body.bytes);
@@ -165,7 +193,8 @@ export async function handleEntryExchange(
   request: Request,
   context: JourneyContext,
 ): Promise<Response> {
-  if (!hasExactOrigin(request, context.config.origin)) return forbiddenResponse();
+  if (!hasExactOrigin(request, context.config.origin))
+    return forbiddenResponse();
   if (!hasJsonContentType(request)) return invalidRequestResponse();
 
   const body = await readJsonObject(request);
@@ -201,24 +230,32 @@ export async function handleEntryExchange(
     case 'exhausted':
       return errorResponse(429, {
         code: 'restart_required',
-        message: "This link can't be used again, press 'Verify' in Discord to get a new one.",
+        message:
+          "This link can't be used again, press 'Verify' in Discord to get a new one.",
       });
     case 'reused':
     case 'created':
   }
   if (exchanged.status === null) return restartResponse(410);
 
-  const activeBrowser = exchanged.kind === 'reused' && existing !== null ? existing : browser;
+  const activeBrowser =
+    exchanged.kind === 'reused' && existing !== null ? existing : browser;
   const response = await buildStatus(context, activeBrowser, exchanged.status);
   if (exchanged.kind === 'reused') return jsonResponse(response);
 
-  const maxAgeSeconds = Math.max(0, browser.expirySeconds - Math.floor(nowMs / 1000));
+  const maxAgeSeconds = Math.max(
+    0,
+    browser.expirySeconds - Math.floor(nowMs / 1000),
+  );
   return jsonResponse(response, 200, {
     'Set-Cookie': buildBrowserCookie(browser.envelope, maxAgeSeconds),
   });
 }
 
-export async function handleStatus(request: Request, context: JourneyContext): Promise<Response> {
+export async function handleStatus(
+  request: Request,
+  context: JourneyContext,
+): Promise<Response> {
   const browser = await authenticateBrowser(request, context);
   if (browser === null) return restartResponse(401);
 
@@ -239,10 +276,12 @@ export async function handleOAuthStart(
   request: Request,
   context: JourneyContext,
 ): Promise<Response> {
-  if (!hasExactOrigin(request, context.config.origin)) return forbiddenResponse();
+  if (!hasExactOrigin(request, context.config.origin))
+    return forbiddenResponse();
   const browser = await authenticateBrowser(request, context);
   if (browser === null) return restartResponse(401);
-  if (!(await hasValidCsrf(request, context, browser))) return forbiddenResponse();
+  if (!(await hasValidCsrf(request, context, browser)))
+    return forbiddenResponse();
 
   const state = randomToken();
   const pkce = await createPkcePair();
@@ -258,7 +297,8 @@ export async function handleOAuthStart(
     case 'exhausted':
       return errorResponse(429, {
         code: 'restart_required',
-        message: 'Too many sign-in attempts, press "Verify" in Discord to start again.',
+        message:
+          'Too many sign-in attempts, press "Verify" in Discord to start again.',
       });
     case 'busy':
       return errorResponse(409, {
@@ -307,7 +347,11 @@ export async function handleOAuthCallback(
   });
   if (claimed.kind !== 'claimed') return home;
 
-  const identityUserId = await resolveIdentity(context, callback.code, claimed.verifier);
+  const identityUserId = await resolveIdentity(
+    context,
+    callback.code,
+    claimed.verifier,
+  );
   await context.coordinator.finishAuthorization({
     browserDigest: browser.digest,
     claimId: claimed.claimId,
@@ -335,11 +379,13 @@ export async function handleChallengeSubmit(
   request: Request,
   context: JourneyContext,
 ): Promise<Response> {
-  if (!hasExactOrigin(request, context.config.origin)) return forbiddenResponse();
+  if (!hasExactOrigin(request, context.config.origin))
+    return forbiddenResponse();
   if (!hasJsonContentType(request)) return invalidRequestResponse();
   const browser = await authenticateBrowser(request, context);
   if (browser === null) return restartResponse(401);
-  if (!(await hasValidCsrf(request, context, browser))) return forbiddenResponse();
+  if (!(await hasValidCsrf(request, context, browser)))
+    return forbiddenResponse();
 
   const body = await readJsonObject(request);
   const token = body?.['token'];
@@ -354,7 +400,11 @@ export async function handleChallengeSubmit(
     case 'invalid':
       return restartResponse(410);
     case 'in_flight':
-      return statusResponse(context, browser, await context.coordinator.readStatus(browser.digest));
+      return statusResponse(
+        context,
+        browser,
+        await context.coordinator.readStatus(browser.digest),
+      );
     case 'rate_limited':
       return errorResponse(429, {
         code: 'rate_limited',
@@ -398,7 +448,8 @@ export async function handleChallengeSubmit(
       });
     case 'failed':
       return errorResponse(finalized.retryAfterMs === null ? 400 : 429, {
-        code: finalized.retryAfterMs === null ? 'challenge_failed' : 'rate_limited',
+        code:
+          finalized.retryAfterMs === null ? 'challenge_failed' : 'rate_limited',
         message: CODE_MESSAGES.challenge_failed ?? 'Please try again.',
         ...(finalized.retryAfterMs === null
           ? {}

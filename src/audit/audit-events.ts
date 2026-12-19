@@ -95,9 +95,13 @@ export function formatAuditMessage(
   return {
     embeds: [
       {
-        ...(profile && { author: { name: profile.username, icon_url: avatarUrl(profile) } }),
+        ...(profile && {
+          author: { name: profile.username, icon_url: avatarUrl(profile) },
+        }),
         title: KIND_TITLES[event.kind],
-        color: ALERT_KINDS.has(event.kind) ? EMBED_COLOR_ALERT : EMBED_COLOR_NEUTRAL,
+        color: ALERT_KINDS.has(event.kind)
+          ? EMBED_COLOR_ALERT
+          : EMBED_COLOR_NEUTRAL,
         fields,
         timestamp: new Date(event.createdAtMs).toISOString(),
         footer: { text: eventMarker(event.id) },
@@ -114,6 +118,9 @@ export function auditExpiresAtMs(createdAtMs: number): number {
   return createdAtMs + AUDIT_RETENTION_MS;
 }
 
-export function isRetentionExpired(expiresAtMs: number, nowMs: number): boolean {
+export function isRetentionExpired(
+  expiresAtMs: number,
+  nowMs: number,
+): boolean {
   return nowMs >= expiresAtMs;
 }

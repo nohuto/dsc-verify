@@ -105,11 +105,16 @@ CREATE INDEX audit_expiry ON audit_events (expires_at);
 
 export function ensureSchema(store: Store): void {
   const existing = store.sql
-    .exec<{ name: string }>(`SELECT name FROM sqlite_master WHERE name = 'settings'`)
+    .exec<{ name: string }>(
+      `SELECT name FROM sqlite_master WHERE name = 'settings'`,
+    )
     .toArray();
   if (existing.length > 0) return;
   store.transactionSync(() => {
     store.sql.exec(SCHEMA);
-    store.sql.exec('INSERT INTO settings (id, schema_version) VALUES (1, ?)', SCHEMA_VERSION);
+    store.sql.exec(
+      'INSERT INTO settings (id, schema_version) VALUES (1, ?)',
+      SCHEMA_VERSION,
+    );
   });
 }

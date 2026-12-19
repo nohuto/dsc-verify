@@ -32,12 +32,18 @@ const PLACEHOLDER_PATTERN = /REPLACE_WITH|example\.(com|org|net|test)|^0+$/i;
 // published cloudflare dummy sitekeys and secrets start with 1x, 2x, 3x
 const TURNSTILE_TEST_KEY_PATTERN = /^[123]x0000000000000000/;
 
-function readString(raw: Readonly<Record<string, unknown>>, name: string): string | null {
+function readString(
+  raw: Readonly<Record<string, unknown>>,
+  name: string,
+): string | null {
   const value = raw[name];
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 }
 
-function readIdList(raw: Readonly<Record<string, unknown>>, name: string): string[] | null {
+function readIdList(
+  raw: Readonly<Record<string, unknown>>,
+  name: string,
+): string[] | null {
   const value = raw[name];
   if (value === undefined || value === '') return [];
   if (typeof value !== 'string') return null;
@@ -57,10 +63,15 @@ function isHttpsUrl(value: string): boolean {
   return URL.canParse(value) && new URL(value).protocol === 'https:';
 }
 
-export function readConfig(raw: Readonly<Record<string, unknown>>): ConfigResult {
+export function readConfig(
+  raw: Readonly<Record<string, unknown>>,
+): ConfigResult {
   const invalid: string[] = [];
 
-  const required = (name: string, isValid: (value: string) => boolean = () => true): string => {
+  const required = (
+    name: string,
+    isValid: (value: string) => boolean = () => true,
+  ): string => {
     const value = readString(raw, name);
     if (value === null || !isValid(value)) {
       invalid.push(name);
@@ -77,7 +88,11 @@ export function readConfig(raw: Readonly<Record<string, unknown>>): ConfigResult
   };
 
   const environment = readString(raw, 'ENVIRONMENT');
-  if (environment !== 'development' && environment !== 'staging' && environment !== 'production') {
+  if (
+    environment !== 'development' &&
+    environment !== 'staging' &&
+    environment !== 'production'
+  ) {
     invalid.push('ENVIRONMENT');
   }
 
@@ -91,7 +106,9 @@ export function readConfig(raw: Readonly<Record<string, unknown>>): ConfigResult
     origin,
     hostname: origin === '' ? '' : new URL(origin).hostname,
     applicationId: snowflake('DISCORD_APPLICATION_ID'),
-    publicKeyHex: required('DISCORD_PUBLIC_KEY', (value) => PUBLIC_KEY_PATTERN.test(value)),
+    publicKeyHex: required('DISCORD_PUBLIC_KEY', (value) =>
+      PUBLIC_KEY_PATTERN.test(value),
+    ),
     guildId: snowflake('DISCORD_GUILD_ID'),
     memberRoleId: snowflake('DISCORD_MEMBER_ROLE_ID'),
     verificationChannelId: snowflake('DISCORD_VERIFICATION_CHANNEL_ID'),
@@ -111,20 +128,27 @@ export function readConfig(raw: Readonly<Record<string, unknown>>): ConfigResult
     ),
   };
 
-  if (config.staffRoleIds.includes(config.memberRoleId)) invalid.push('DISCORD_STAFF_ROLE_IDS');
+  if (config.staffRoleIds.includes(config.memberRoleId))
+    invalid.push('DISCORD_STAFF_ROLE_IDS');
   if (config.punitiveRoleIds.includes(config.memberRoleId)) {
     invalid.push('DISCORD_PUNITIVE_ROLE_IDS');
   }
-  if (legacyRoleId === config.memberRoleId || config.punitiveRoleIds.includes(legacyRoleId ?? '')) {
+  if (
+    legacyRoleId === config.memberRoleId ||
+    config.punitiveRoleIds.includes(legacyRoleId ?? '')
+  ) {
     invalid.push('LEGACY_UNVERIFIED_ROLE_ID');
   }
   if (config.verificationChannelId === config.logChannelId) {
     invalid.push('DISCORD_LOG_CHANNEL_ID');
   }
 
-  if (environment !== 'development') invalid.push(...findDeployedConfigFaults(config));
+  if (environment !== 'development')
+    invalid.push(...findDeployedConfigFaults(config));
 
-  return invalid.length > 0 ? { ok: false, invalid: [...new Set(invalid)] } : { ok: true, config };
+  return invalid.length > 0
+    ? { ok: false, invalid: [...new Set(invalid)] }
+    : { ok: true, config };
 }
 
 function findDeployedConfigFaults(config: AppConfig): string[] {
@@ -145,10 +169,12 @@ function findDeployedConfigFaults(config: AppConfig): string[] {
     if (PLACEHOLDER_PATTERN.test(value)) faults.push(name);
   }
 
-  if (TURNSTILE_TEST_KEY_PATTERN.test(config.turnstileSiteKey)) faults.push('TURNSTILE_SITE_KEY');
+  if (TURNSTILE_TEST_KEY_PATTERN.test(config.turnstileSiteKey))
+    faults.push('TURNSTILE_SITE_KEY');
   if (TURNSTILE_TEST_KEY_PATTERN.test(config.turnstileSecretKey)) {
     faults.push('TURNSTILE_SECRET_KEY');
   }
-  if (config.release === 'local' || config.release === 'test') faults.push('RELEASE');
+  if (config.release === 'local' || config.release === 'test')
+    faults.push('RELEASE');
   return faults;
 }

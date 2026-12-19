@@ -44,7 +44,10 @@ export function blockForRateLimit(
   return 'stop_batch';
 }
 
-export function deferWithBackoff(context: JobContext, job: JobRow): JobRunResult {
+export function deferWithBackoff(
+  context: JobContext,
+  job: JobRow,
+): JobRunResult {
   const nowMs = context.nowMs();
   rescheduleJob(context.store, job, {
     nextRunAt: nowMs + retryDelayMs(job.attempts, context.random()),

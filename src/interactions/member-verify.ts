@@ -10,11 +10,15 @@ import { ephemeralReply } from './interaction-replies';
 
 const BLOCK_MESSAGES: Readonly<Record<AdmissionBlockReason, string>> = {
   bot_account: "Bots can't verify.",
-  guest_member: "Guest members can't verify, join the server as a full member first.",
-  pending_screening: 'Accept the server rules first, then press "Verify" again.',
+  guest_member:
+    "Guest members can't verify, join the server as a full member first.",
+  pending_screening:
+    'Accept the server rules first, then press "Verify" again.',
   timed_out: "You can't verify while you're timed out.",
-  punitive_role: 'Your account is restricted on this server, contact staff if you need help.',
-  quarantined: 'AutoMod has restricted your account, update your profile or contact staff.',
+  punitive_role:
+    'Your account is restricted on this server, contact staff if you need help.',
+  quarantined:
+    'AutoMod has restricted your account, update your profile or contact staff.',
   paused: 'Verification is paused right now, try again later.',
   join_changed: 'Your server membership changed, press "Verify" again.',
   generation_changed: 'This verification was reset, press "Verify" again.',
@@ -28,7 +32,8 @@ function discordTimestamp(timeMs: number, style: 'f' | 'R' = 'f'): string {
 
 function verificationLinkReply(url: string): Response {
   return ephemeralReply({
-    content: "This link is only for you and works for 15 minutes, please don't share it.",
+    content:
+      "This link is only for you and works for 15 minutes, please don't share it.",
     components: [
       {
         type: 1,
@@ -86,7 +91,9 @@ export async function startMemberVerification(
 
   switch (started.kind) {
     case 'created':
-      return verificationLinkReply(`${config.origin}/#${ENTRY_FRAGMENT_KEY}=${entry.envelope}`);
+      return verificationLinkReply(
+        `${config.origin}/#${ENTRY_FRAGMENT_KEY}=${entry.envelope}`,
+      );
     case 'duplicate':
       return ephemeralReply({ content: 'That request was already handled.' });
     case 'paused':

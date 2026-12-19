@@ -10,7 +10,10 @@ type CapabilityPurpose = 'entry' | 'browser';
 
 type DerivedTokenPurpose = 'csrf' | 'challenge';
 
-type CapabilityContext = { readonly applicationId: string; readonly guildId: string };
+type CapabilityContext = {
+  readonly applicationId: string;
+  readonly guildId: string;
+};
 
 type IssuedCapability = {
   readonly envelope: string;
@@ -18,7 +21,10 @@ type IssuedCapability = {
   readonly expirySeconds: number;
 };
 
-type VerifiedCapability = { readonly handle: string; readonly expirySeconds: number };
+type VerifiedCapability = {
+  readonly handle: string;
+  readonly expirySeconds: number;
+};
 
 type CapabilityRejection = 'malformed' | 'expired' | 'invalid_mac';
 
@@ -34,15 +40,20 @@ type MacFields = {
   readonly expirySeconds: number;
 };
 
-export async function importSigningKey(encoded: string): Promise<CryptoKey | null> {
+export async function importSigningKey(
+  encoded: string,
+): Promise<CryptoKey | null> {
   // the decoder is canonical, 32 bytes are exactly the 43 char form
   const bytes = decodeBase64Url(encoded);
   if (bytes?.length !== 32) return null;
   try {
-    return await crypto.subtle.importKey('raw', bytes, { name: 'HMAC', hash: 'SHA-256' }, false, [
-      'sign',
-      'verify',
-    ]);
+    return await crypto.subtle.importKey(
+      'raw',
+      bytes,
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign', 'verify'],
+    );
   } catch {
     return null;
   }
@@ -50,7 +61,8 @@ export async function importSigningKey(encoded: string): Promise<CryptoKey | nul
 
 function validContext(context: CapabilityContext): boolean {
   return [context.applicationId, context.guildId].every(
-    (id) => id.length > 0 && id.length <= 20 && id[0] !== '0' && !/[^0-9]/.test(id),
+    (id) =>
+      id.length > 0 && id.length <= 20 && id[0] !== '0' && !/[^0-9]/.test(id),
   );
 }
 
@@ -67,7 +79,12 @@ function validTokenFields(
   );
 }
 
-function macInput({ purpose, context, handle, expirySeconds }: MacFields): Uint8Array {
+function macInput({
+  purpose,
+  context,
+  handle,
+  expirySeconds,
+}: MacFields): Uint8Array {
   // validated fields cannot contain NUL, the fixed field order binds every purpose and context
   return new TextEncoder().encode(
     [
@@ -90,11 +107,19 @@ async function signFields(fields: MacFields): Promise<string> {
   return encodeBase64Url(new Uint8Array(mac));
 }
 
-async function verifyFields(fields: MacFields, encodedMac: string): Promise<boolean> {
+async function verifyFields(
+  fields: MacFields,
+  encodedMac: string,
+): Promise<boolean> {
   const mac = decodeBase64Url(encodedMac);
   if (mac === null) return false;
   try {
-    return await crypto.subtle.verify('HMAC', fields.key, mac, macInput(fields));
+    return await crypto.subtle.verify(
+      'HMAC',
+      fields.key,
+      mac,
+      macInput(fields),
+    );
   } catch {
     return false;
   }
@@ -109,7 +134,11 @@ export async function issueCapability(options: {
   const { expirySeconds } = options;
   const handle = randomToken();
   const mac = await signFields({ ...options, handle });
-  return { envelope: `v1.${handle}.${String(expirySeconds)}.${mac}`, handle, expirySeconds };
+  return {
+    envelope: `v1.${handle}.${String(expirySeconds)}.${mac}`,
+    handle,
+    expirySeconds,
+  };
 }
 
 export async function verifyCapability(options: {
@@ -143,7 +172,10 @@ export async function verifyCapability(options: {
     return { ok: false, reason: 'malformed' };
   }
   if (expirySeconds * 1000 <= nowMs) return { ok: false, reason: 'expired' };
-  return (await verifyFields({ key, purpose, context, handle, expirySeconds }, encodedMac))
+  return (await verifyFields(
+    { key, purpose, context, handle, expirySeconds },
+    encodedMac,
+  ))
     ? { ok: true, capability: { handle, expirySeconds } }
     : { ok: false, reason: 'invalid_mac' };
 }
@@ -167,7 +199,10 @@ export async function verifyDerivedToken(options: {
   token: string;
 }): Promise<boolean> {
   const { context, handle, expirySeconds, token } = options;
-  if (!validTokenFields(context, handle, expirySeconds) || !isCanonicalKeyEncoding(token)) {
+  if (
+    !validTokenFields(context, handle, expirySeconds) ||
+    !isCanonicalKeyEncoding(token)
+  ) {
     return false;
   }
   return verifyFields(options, token);

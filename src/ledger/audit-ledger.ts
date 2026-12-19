@@ -13,7 +13,8 @@ type NewAuditEvent = {
   readonly operationId?: string;
 };
 
-export type StaffCommandResult = { readonly kind: 'queued' } | { readonly kind: 'duplicate' };
+export type StaffCommandResult =
+  { readonly kind: 'queued' } | { readonly kind: 'duplicate' };
 
 export function hasOperation(store: Store, operationId: string): boolean {
   const existing = selectOne<{ id: string }>(
@@ -24,7 +25,11 @@ export function hasOperation(store: Store, operationId: string): boolean {
   return existing !== undefined;
 }
 
-export function insertAuditEvent(store: Store, event: NewAuditEvent, nowMs: number): void {
+export function insertAuditEvent(
+  store: Store,
+  event: NewAuditEvent,
+  nowMs: number,
+): void {
   const id = createEventId();
   execute(
     store,
@@ -71,8 +76,11 @@ const AUDIT_COLUMNS = `id, created_at, expires_at, kind, subject_id, actor_id, o
 
 export function readAuditEvent(store: Store, eventId: string): AuditRow | null {
   return (
-    selectOne<AuditRow>(store, `SELECT ${AUDIT_COLUMNS} FROM audit_events WHERE id = ?`, eventId) ??
-    null
+    selectOne<AuditRow>(
+      store,
+      `SELECT ${AUDIT_COLUMNS} FROM audit_events WHERE id = ?`,
+      eventId,
+    ) ?? null
   );
 }
 
@@ -82,7 +90,11 @@ export function parseMessageIds(serialized: string): string[] {
   return parsed.filter((value): value is string => typeof value === 'string');
 }
 
-export function markLogPosting(store: Store, eventId: string, nowMs: number): void {
+export function markLogPosting(
+  store: Store,
+  eventId: string,
+  nowMs: number,
+): void {
   execute(
     store,
     `UPDATE audit_events SET posted_at = COALESCE(posted_at, ?),
@@ -103,7 +115,10 @@ export function recordLogMessages(
   store.transactionSync(() => {
     const event = readAuditEvent(store, eventId);
     if (event === null) return;
-    const known = new Set([...parseMessageIds(event.message_ids), ...messageIds]);
+    const known = new Set([
+      ...parseMessageIds(event.message_ids),
+      ...messageIds,
+    ]);
     const isErasing = event.delivery_state === 'erasing';
     execute(
       store,
@@ -126,7 +141,11 @@ export function resetLogPosting(store: Store, eventId: string): void {
   );
 }
 
-export function setLogDeliveryState(store: Store, eventId: string, state: string): void {
+export function setLogDeliveryState(
+  store: Store,
+  eventId: string,
+  state: string,
+): void {
   execute(
     store,
     `UPDATE audit_events SET delivery_state = ?
@@ -136,11 +155,24 @@ export function setLogDeliveryState(store: Store, eventId: string, state: string
   );
 }
 
-export function setReconcileCursor(store: Store, eventId: string, cursor: string): void {
-  execute(store, 'UPDATE audit_events SET reconcile_cursor = ? WHERE id = ?', cursor, eventId);
+export function setReconcileCursor(
+  store: Store,
+  eventId: string,
+  cursor: string,
+): void {
+  execute(
+    store,
+    'UPDATE audit_events SET reconcile_cursor = ? WHERE id = ?',
+    cursor,
+    eventId,
+  );
 }
 
-export function enqueueLogReconcile(store: Store, eventId: string, nowMs: number): void {
+export function enqueueLogReconcile(
+  store: Store,
+  eventId: string,
+  nowMs: number,
+): void {
   insertJob(store, {
     operationKey: `log-reconcile:${eventId}`,
     kind: 'log_reconcile',
@@ -151,7 +183,11 @@ export function enqueueLogReconcile(store: Store, eventId: string, nowMs: number
 }
 
 // own key, an earlier finished search must not block the one erasure needs
-export function enqueueErasureSearch(store: Store, eventId: string, nowMs: number): void {
+export function enqueueErasureSearch(
+  store: Store,
+  eventId: string,
+  nowMs: number,
+): void {
   insertJob(store, {
     operationKey: `log-reconcile:${eventId}:erasure`,
     kind: 'log_reconcile',
@@ -161,7 +197,11 @@ export function enqueueErasureSearch(store: Store, eventId: string, nowMs: numbe
   });
 }
 
-export function enqueueLogDelete(store: Store, eventId: string, nowMs: number): void {
+export function enqueueLogDelete(
+  store: Store,
+  eventId: string,
+  nowMs: number,
+): void {
   insertJob(store, {
     operationKey: `log-delete:${eventId}`,
     kind: 'log_delete',
@@ -172,10 +212,16 @@ export function enqueueLogDelete(store: Store, eventId: string, nowMs: number): 
   });
 }
 
-export function removeLogMessage(store: Store, eventId: string, messageId: string): void {
+export function removeLogMessage(
+  store: Store,
+  eventId: string,
+  messageId: string,
+): void {
   const event = readAuditEvent(store, eventId);
   if (event === null) return;
-  const remaining = parseMessageIds(event.message_ids).filter((id) => id !== messageId);
+  const remaining = parseMessageIds(event.message_ids).filter(
+    (id) => id !== messageId,
+  );
   execute(
     store,
     'UPDATE audit_events SET message_ids = ? WHERE id = ?',

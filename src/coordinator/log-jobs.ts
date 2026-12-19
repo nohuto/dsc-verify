@@ -24,7 +24,11 @@ import {
   setReconcileCursor,
 } from '../ledger/audit-ledger';
 import type { AuditRow } from '../ledger/audit-ledger';
-import { readSettings, recordPanel, setSweepCursor } from '../ledger/guild-settings';
+import {
+  readSettings,
+  recordPanel,
+  setSweepCursor,
+} from '../ledger/guild-settings';
 import { finishJob, hasOpenEventJob, rescheduleJob } from '../ledger/job-queue';
 import type { JobRow } from '../ledger/job-queue';
 import {
@@ -58,8 +62,12 @@ function timeFromSnowflake(id: string): number {
   return Number((BigInt(id) >> SNOWFLAKE_TIMESTAMP_SHIFT) + DISCORD_EPOCH_MS);
 }
 
-function sortOldestFirst(messages: readonly ChannelMessage[]): ChannelMessage[] {
-  return [...messages].sort((left, right) => (BigInt(left.id) < BigInt(right.id) ? -1 : 1));
+function sortOldestFirst(
+  messages: readonly ChannelMessage[],
+): ChannelMessage[] {
+  return [...messages].sort((left, right) =>
+    BigInt(left.id) < BigInt(right.id) ? -1 : 1,
+  );
 }
 
 function audienceMessage(event: AuditRow, profile: LogProfile | undefined) {
@@ -83,14 +91,23 @@ function needsReconcile(event: AuditRow, nowMs: number): boolean {
   return event.delivery_state === 'erasing' || nonceExpired;
 }
 
-export async function runLogPostJob(context: JobContext, job: JobRow): Promise<JobRunResult> {
+export async function runLogPostJob(
+  context: JobContext,
+  job: JobRow,
+): Promise<JobRunResult> {
   const { store, config, rest } = context;
-  let event = job.event_id === null ? null : readAuditEvent(store, job.event_id);
+  let event =
+    job.event_id === null ? null : readAuditEvent(store, job.event_id);
   const profileId = event?.subject_id ?? event?.actor_id ?? null;
   let profile: LogProfile | undefined;
-  if (event !== null && profileId !== null && !needsReconcile(event, context.nowMs())) {
+  if (
+    event !== null &&
+    profileId !== null &&
+    !needsReconcile(event, context.nowMs())
+  ) {
     const user = await getUser(rest, profileId);
-    if (user.kind === 'rate_limited') return deferForRateLimit(context, job, user);
+    if (user.kind === 'rate_limited')
+      return deferForRateLimit(context, job, user);
     if (user.kind === 'ok') profile = { userId: profileId, ...user.value };
     // erasure can land during the lookup, so every check below reads the event after it
     event = readAuditEvent(store, event.id);
@@ -102,7 +119,8 @@ export async function runLogPostJob(context: JobContext, job: JobRow): Promise<J
   }
   // still posting means an earlier attempt died mid request, a refused retry must not reopen its
   // window
-  if (event.delivery_state === 'posting') setLogDeliveryState(store, event.id, 'ambiguous');
+  if (event.delivery_state === 'posting')
+    setLogDeliveryState(store, event.id, 'ambiguous');
 
   if (needsReconcile(event, nowMs)) {
     enqueueLogReconcile(store, event.id, nowMs);
@@ -121,7 +139,11 @@ export async function runLogPostJob(context: JobContext, job: JobRow): Promise<J
   switch (result.kind) {
     case 'ok':
       recordLogMessages(store, event.id, [result.value.messageId], settledAt);
-      finishJob(store, job, { state: 'done', result: 'delivered', nowMs: settledAt });
+      finishJob(store, job, {
+        state: 'done',
+        result: 'delivered',
+        nowMs: settledAt,
+      });
       return 'continue';
     case 'rate_limited':
       resetLogPosting(store, event.id);
@@ -137,35 +159,51 @@ export async function runLogPostJob(context: JobContext, job: JobRow): Promise<J
     case 'not_found':
     case 'rejected':
       setLogDeliveryState(store, event.id, 'unresolved');
-      finishJob(store, job, { state: 'unresolved', result: 'delivery_refused', nowMs: settledAt });
+      finishJob(store, job, {
+        state: 'unresolved',
+        result: 'delivery_refused',
+        nowMs: settledAt,
+      });
       return 'continue';
   }
 }
 
-export async function runLogReconcileJob(context: JobContext, job: JobRow): Promise<JobRunResult> {
+export async function runLogReconcileJob(
+  context: JobContext,
+  job: JobRow,
+): Promise<JobRunResult> {
   const { store, config, rest } = context;
-  const event = job.event_id === null ? null : readAuditEvent(store, job.event_id);
+  const event =
+    job.event_id === null ? null : readAuditEvent(store, job.event_id);
   if (event === null) {
-    finishJob(store, job, { state: 'cancelled', result: 'event_gone', nowMs: context.nowMs() });
+    finishJob(store, job, {
+      state: 'cancelled',
+      result: 'event_gone',
+      nowMs: context.nowMs(),
+    });
     return 'continue';
   }
 
   const postedAt = event.posted_at ?? event.created_at;
-  let cursor = event.reconcile_cursor ?? snowflakeFromTime(postedAt - RECONCILE_LOOKBACK_MS);
+  let cursor =
+    event.reconcile_cursor ??
+    snowflakeFromTime(postedAt - RECONCILE_LOOKBACK_MS);
   const found: string[] = [];
   let reachedEnd = false;
   // copies found on earlier pages are kept on every exit, the cursor already moved past them
   const saveProgress = (): void => {
-    if (found.length > 0) recordLogMessages(store, event.id, found, context.nowMs());
+    if (found.length > 0)
+      recordLogMessages(store, event.id, found, context.nowMs());
     setReconcileCursor(store, event.id, cursor);
   };
 
   for (let page = 0; page < RECONCILE_PAGES_PER_RUN && !reachedEnd; page += 1) {
-    const listed: RestOutcome<readonly ChannelMessage[]> = await listChannelMessages(rest, {
-      channelId: config.logChannelId,
-      after: cursor,
-      limit: RECONCILE_PAGE_LIMIT,
-    });
+    const listed: RestOutcome<readonly ChannelMessage[]> =
+      await listChannelMessages(rest, {
+        channelId: config.logChannelId,
+        after: cursor,
+        limit: RECONCILE_PAGE_LIMIT,
+      });
     if (listed.kind === 'rate_limited') {
       saveProgress();
       return deferForRateLimit(context, job, listed);
@@ -178,11 +216,14 @@ export async function runLogReconcileJob(context: JobContext, job: JobRow): Prom
     for (const message of sortOldestFirst(listed.value)) {
       cursor = message.id;
       const isOwnCopy =
-        message.authorId === config.applicationId && parseEventMarker(message.marker) === event.id;
+        message.authorId === config.applicationId &&
+        parseEventMarker(message.marker) === event.id;
       if (isOwnCopy) found.push(message.id);
     }
-    const scannedPastWindow = timeFromSnowflake(cursor) > postedAt + RECONCILE_SCAN_WINDOW_MS;
-    reachedEnd = listed.value.length < RECONCILE_PAGE_LIMIT || scannedPastWindow;
+    const scannedPastWindow =
+      timeFromSnowflake(cursor) > postedAt + RECONCILE_SCAN_WINDOW_MS;
+    reachedEnd =
+      listed.value.length < RECONCILE_PAGE_LIMIT || scannedPastWindow;
   }
 
   saveProgress();
@@ -190,7 +231,8 @@ export async function runLogReconcileJob(context: JobContext, job: JobRow): Prom
 
   const nowMs = context.nowMs();
   const latest = readAuditEvent(store, event.id);
-  const hasCopies = latest !== null && parseMessageIds(latest.message_ids).length > 0;
+  const hasCopies =
+    latest !== null && parseMessageIds(latest.message_ids).length > 0;
   // erasure search that finds nothing is the good outcome
   const settled = hasCopies || latest?.delivery_state === 'erasing';
   if (!hasCopies) setLogDeliveryState(store, event.id, 'unresolved');
@@ -202,8 +244,13 @@ export async function runLogReconcileJob(context: JobContext, job: JobRow): Prom
   return 'continue';
 }
 
-function deferDelivery(context: JobContext, job: JobRow, eventId: string): JobRunResult {
-  if (job.attempts + 1 < MAX_DELIVERY_ATTEMPTS) return deferWithBackoff(context, job);
+function deferDelivery(
+  context: JobContext,
+  job: JobRow,
+  eventId: string,
+): JobRunResult {
+  if (job.attempts + 1 < MAX_DELIVERY_ATTEMPTS)
+    return deferWithBackoff(context, job);
   setLogDeliveryState(context.store, eventId, 'unresolved');
   finishJob(context.store, job, {
     state: 'unresolved',
@@ -213,16 +260,30 @@ function deferDelivery(context: JobContext, job: JobRow, eventId: string): JobRu
   return 'continue';
 }
 
-export async function runLogDeleteJob(context: JobContext, job: JobRow): Promise<JobRunResult> {
+export async function runLogDeleteJob(
+  context: JobContext,
+  job: JobRow,
+): Promise<JobRunResult> {
   const { store, config, rest } = context;
-  const event = job.event_id === null ? null : readAuditEvent(store, job.event_id);
+  const event =
+    job.event_id === null ? null : readAuditEvent(store, job.event_id);
   if (event === null) {
-    finishJob(store, job, { state: 'cancelled', result: 'event_gone', nowMs: context.nowMs() });
+    finishJob(store, job, {
+      state: 'cancelled',
+      result: 'event_gone',
+      nowMs: context.nowMs(),
+    });
     return 'continue';
   }
 
-  for (const messageId of parseMessageIds(event.message_ids).slice(0, DELETES_PER_RUN)) {
-    const deleted = await deleteMessage(rest, { channelId: config.logChannelId, messageId });
+  for (const messageId of parseMessageIds(event.message_ids).slice(
+    0,
+    DELETES_PER_RUN,
+  )) {
+    const deleted = await deleteMessage(rest, {
+      channelId: config.logChannelId,
+      messageId,
+    });
     switch (deleted.kind) {
       case 'ok':
       case 'not_found':
@@ -255,7 +316,8 @@ export async function runLogDeleteJob(context: JobContext, job: JobRow): Promise
   // search still paging for this event needs the row to record and delete what it finds
   const canDrop =
     latest !== null &&
-    (latest.delivery_state === 'erasing' || isRetentionExpired(latest.expires_at, nowMs)) &&
+    (latest.delivery_state === 'erasing' ||
+      isRetentionExpired(latest.expires_at, nowMs)) &&
     !hasOpenEventJob(store, event.id, job.id);
   if (canDrop) deleteAuditEvent(store, event.id);
   finishJob(store, job, { state: 'done', result: 'deleted', nowMs });
@@ -264,12 +326,20 @@ export async function runLogDeleteJob(context: JobContext, job: JobRow): Promise
 
 // walks history older than the retention target once, every tagged bot copy there is expired, this
 // also catches duplicates no audit row knows about
-export async function runLogSweepJob(context: JobContext, job: JobRow): Promise<JobRunResult> {
+export async function runLogSweepJob(
+  context: JobContext,
+  job: JobRow,
+): Promise<JobRunResult> {
   const { store, config, rest } = context;
-  const boundary = BigInt(snowflakeFromTime(context.nowMs() - AUDIT_RETENTION_MS));
+  const boundary = BigInt(
+    snowflakeFromTime(context.nowMs() - AUDIT_RETENTION_MS),
+  );
   let cursor = readSettings(store).sweep_cursor ?? '0';
   let deletes = 0;
-  const finishSweep = (state: 'done' | 'cancelled', result: string): JobRunResult => {
+  const finishSweep = (
+    state: 'done' | 'cancelled',
+    result: string,
+  ): JobRunResult => {
     setSweepCursor(store, cursor);
     finishJob(store, job, { state, result, nowMs: context.nowMs() });
     return 'continue';
@@ -306,14 +376,18 @@ export async function runLogSweepJob(context: JobContext, job: JobRow): Promise<
         }
         if (deleted.kind === 'ok' || deleted.kind === 'not_found') {
           removeLogMessage(store, eventId, message.id);
-        } else if (deleted.kind !== 'forbidden' && deleted.kind !== 'rejected') {
+        } else if (
+          deleted.kind !== 'forbidden' &&
+          deleted.kind !== 'rejected'
+        ) {
           return finishSweep('cancelled', 'sweep_deferred');
         }
       }
       cursor = message.id;
     }
 
-    if (listed.value.length < RECONCILE_PAGE_LIMIT) return finishSweep('done', 'swept');
+    if (listed.value.length < RECONCILE_PAGE_LIMIT)
+      return finishSweep('done', 'swept');
   }
 
   setSweepCursor(store, cursor);
@@ -347,7 +421,12 @@ function panelMessage(origin: string) {
       {
         type: 1,
         components: [
-          { type: 2, style: 2, label: 'Verify', custom_id: VERIFY_BUTTON_CUSTOM_ID },
+          {
+            type: 2,
+            style: 2,
+            label: 'Verify',
+            custom_id: VERIFY_BUTTON_CUSTOM_ID,
+          },
           { type: 2, style: 5, label: 'Privacy', url: `${origin}/privacy` },
         ],
       },
@@ -355,26 +434,41 @@ function panelMessage(origin: string) {
   };
 }
 
-export async function runPanelJob(context: JobContext, job: JobRow): Promise<JobRunResult> {
+export async function runPanelJob(
+  context: JobContext,
+  job: JobRow,
+): Promise<JobRunResult> {
   const { store, rest } = context;
   const channelId = job.payload;
   if (channelId === null) {
-    finishJob(store, job, { state: 'cancelled', result: 'invalid', nowMs: context.nowMs() });
+    finishJob(store, job, {
+      state: 'cancelled',
+      result: 'invalid',
+      nowMs: context.nowMs(),
+    });
     return 'continue';
   }
 
   const settings = readSettings(store);
-  if (settings.panel_channel_id === channelId && settings.panel_message_id !== null) {
+  if (
+    settings.panel_channel_id === channelId &&
+    settings.panel_message_id !== null
+  ) {
     const edited = await editMessage(rest, {
       channelId,
       messageId: settings.panel_message_id,
       payload: panelMessage(context.config.origin),
     });
     if (edited.kind === 'ok') {
-      finishJob(store, job, { state: 'done', result: 'updated', nowMs: context.nowMs() });
+      finishJob(store, job, {
+        state: 'done',
+        result: 'updated',
+        nowMs: context.nowMs(),
+      });
       return 'continue';
     }
-    if (edited.kind === 'rate_limited') return deferForRateLimit(context, job, edited);
+    if (edited.kind === 'rate_limited')
+      return deferForRateLimit(context, job, edited);
     if (edited.kind !== 'not_found') return deferPanel(context, job);
   }
 
@@ -385,15 +479,21 @@ export async function runPanelJob(context: JobContext, job: JobRow): Promise<Job
   });
   if (created.kind === 'ok') {
     recordPanel(store, channelId, created.value.messageId);
-    finishJob(store, job, { state: 'done', result: 'posted', nowMs: context.nowMs() });
+    finishJob(store, job, {
+      state: 'done',
+      result: 'posted',
+      nowMs: context.nowMs(),
+    });
     return 'continue';
   }
-  if (created.kind === 'rate_limited') return deferForRateLimit(context, job, created);
+  if (created.kind === 'rate_limited')
+    return deferForRateLimit(context, job, created);
   return deferPanel(context, job);
 }
 
 function deferPanel(context: JobContext, job: JobRow): JobRunResult {
-  if (job.attempts + 1 < MAX_DELIVERY_ATTEMPTS) return deferWithBackoff(context, job);
+  if (job.attempts + 1 < MAX_DELIVERY_ATTEMPTS)
+    return deferWithBackoff(context, job);
   finishJob(context.store, job, {
     state: 'unresolved',
     result: 'panel_failed',

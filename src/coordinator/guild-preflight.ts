@@ -1,7 +1,11 @@
 // shared by the node preflight tool and the worker, callers supply a fresh snapshot
 
 import type { AppConfig } from '../deployment-config';
-import type { ChannelOverwrite, ChannelSummary, RoleSummary } from '../providers/discord-rest';
+import type {
+  ChannelOverwrite,
+  ChannelSummary,
+  RoleSummary,
+} from '../providers/discord-rest';
 
 const PERMISSION_KICK_MEMBERS = 1n << 1n;
 const PERMISSION_BAN_MEMBERS = 1n << 2n;
@@ -40,7 +44,8 @@ const EXCESS_BOT_PERMISSIONS =
 
 const VERIFICATION_CHANNEL_PERMISSIONS =
   PERMISSION_VIEW_CHANNEL | PERMISSION_SEND_MESSAGES | PERMISSION_EMBED_LINKS;
-const LOG_CHANNEL_PERMISSIONS = VERIFICATION_CHANNEL_PERMISSIONS | PERMISSION_READ_MESSAGE_HISTORY;
+const LOG_CHANNEL_PERMISSIONS =
+  VERIFICATION_CHANNEL_PERMISSIONS | PERMISSION_READ_MESSAGE_HISTORY;
 
 const OVERWRITE_ROLE = 0;
 const OVERWRITE_MEMBER = 1;
@@ -51,7 +56,12 @@ export type PreflightChannel = ChannelSummary;
 
 export type PreflightConfig = Pick<
   AppConfig,
-  'applicationId' | 'guildId' | 'memberRoleId' | 'staffRoleIds' | 'punitiveRoleIds' | 'legacyRoleId'
+  | 'applicationId'
+  | 'guildId'
+  | 'memberRoleId'
+  | 'staffRoleIds'
+  | 'punitiveRoleIds'
+  | 'legacyRoleId'
 >;
 
 export type PreflightSnapshot = {
@@ -88,9 +98,12 @@ function computeBasePermissions(
 ): bigint {
   let permissions = 0n;
   for (const role of roles) {
-    if (role.id === guildId || roleIds.includes(role.id)) permissions |= role.permissions;
+    if (role.id === guildId || roleIds.includes(role.id))
+      permissions |= role.permissions;
   }
-  return (permissions & PERMISSION_ADMINISTRATOR) !== 0n ? ALL_PERMISSIONS : permissions;
+  return (permissions & PERMISSION_ADMINISTRATOR) !== 0n
+    ? ALL_PERMISSIONS
+    : permissions;
 }
 
 // follows the order discord documents, owner status is not part of this input, see isBotOwner
@@ -108,15 +121,18 @@ export function computeChannelPermissions(options: {
 
   let permissions = base;
   const everyone = channel.overwrites.find(
-    (overwrite) => overwrite.type === OVERWRITE_ROLE && overwrite.id === guildId,
+    (overwrite) =>
+      overwrite.type === OVERWRITE_ROLE && overwrite.id === guildId,
   );
-  if (everyone !== undefined) permissions = (permissions & ~everyone.deny) | everyone.allow;
+  if (everyone !== undefined)
+    permissions = (permissions & ~everyone.deny) | everyone.allow;
 
   // role overwrites are merged first, an allow beats a deny whatever the role position
   let allow = 0n;
   let deny = 0n;
   for (const overwrite of channel.overwrites) {
-    const isMemberRole = overwrite.id !== guildId && roleIds.includes(overwrite.id);
+    const isMemberRole =
+      overwrite.id !== guildId && roleIds.includes(overwrite.id);
     if (overwrite.type === OVERWRITE_ROLE && isMemberRole) {
       allow |= overwrite.allow;
       deny |= overwrite.deny;
@@ -125,9 +141,12 @@ export function computeChannelPermissions(options: {
   permissions = (permissions & ~deny) | allow;
 
   const member = channel.overwrites.find(
-    (overwrite) => overwrite.type === OVERWRITE_MEMBER && overwrite.id === userId,
+    (overwrite) =>
+      overwrite.type === OVERWRITE_MEMBER && overwrite.id === userId,
   );
-  return member === undefined ? permissions : (permissions & ~member.deny) | member.allow;
+  return member === undefined
+    ? permissions
+    : (permissions & ~member.deny) | member.allow;
 }
 
 function isBotOwner(snapshot: PreflightSnapshot): boolean {
@@ -164,7 +183,10 @@ function everyoneCanView(
   return (permissions & PERMISSION_VIEW_CHANNEL) !== 0n;
 }
 
-function checkRoles(config: PreflightConfig, snapshot: PreflightSnapshot): PreflightFinding[] {
+function checkRoles(
+  config: PreflightConfig,
+  snapshot: PreflightSnapshot,
+): PreflightFinding[] {
   const findings: PreflightFinding[] = [];
   const knownRoleIds = new Set(snapshot.roles.map((role) => role.id));
   const { memberRoleId, staffRoleIds, punitiveRoleIds, legacyRoleId } = config;
@@ -179,7 +201,8 @@ function checkRoles(config: PreflightConfig, snapshot: PreflightSnapshot): Prefl
     }
   }
 
-  if (staffRoleIds.some((id) => !knownRoleIds.has(id))) findings.push(error('staff_role_missing'));
+  if (staffRoleIds.some((id) => !knownRoleIds.has(id)))
+    findings.push(error('staff_role_missing'));
   if (punitiveRoleIds.some((id) => !knownRoleIds.has(id))) {
     findings.push(error('punitive_role_missing'));
   }
@@ -187,9 +210,12 @@ function checkRoles(config: PreflightConfig, snapshot: PreflightSnapshot): Prefl
     findings.push(error('legacy_role_missing'));
   }
 
-  if (staffRoleIds.includes(memberRoleId)) findings.push(error('member_role_is_staff'));
-  if (punitiveRoleIds.includes(memberRoleId)) findings.push(error('member_role_is_punitive'));
-  if (legacyRoleId === memberRoleId) findings.push(error('member_role_is_legacy'));
+  if (staffRoleIds.includes(memberRoleId))
+    findings.push(error('member_role_is_staff'));
+  if (punitiveRoleIds.includes(memberRoleId))
+    findings.push(error('member_role_is_punitive'));
+  if (legacyRoleId === memberRoleId)
+    findings.push(error('member_role_is_legacy'));
   if (legacyRoleId !== null && punitiveRoleIds.includes(legacyRoleId)) {
     findings.push(error('legacy_role_is_punitive'));
   }
@@ -202,7 +228,8 @@ function botPosition(snapshot: PreflightSnapshot): number {
   // every member holds @everyone, which is at pos 0
   let highest = 0;
   for (const role of snapshot.roles) {
-    if (snapshot.botRoleIds.includes(role.id)) highest = Math.max(highest, role.position);
+    if (snapshot.botRoleIds.includes(role.id))
+      highest = Math.max(highest, role.position);
   }
   return highest;
 }
@@ -215,7 +242,11 @@ function checkBotAuthority(
 
   const permissions = isBotOwner(snapshot)
     ? ALL_PERMISSIONS
-    : computeBasePermissions(config.guildId, snapshot.botRoleIds, snapshot.roles);
+    : computeBasePermissions(
+        config.guildId,
+        snapshot.botRoleIds,
+        snapshot.roles,
+      );
   if ((permissions & PERMISSION_MANAGE_ROLES) === 0n) {
     findings.push(error('bot_missing_manage_roles'));
   }
@@ -237,10 +268,14 @@ function checkBotAuthority(
     return rolePosition !== undefined && position > rolePosition;
   };
 
-  if (!isManageable(config.memberRoleId)) findings.push(error('bot_below_member_role'));
-  if (!isManageable(config.legacyRoleId)) findings.push(error('bot_below_legacy_role'));
-  if (config.staffRoleIds.some(isOutranked)) findings.push(warning('bot_above_staff_role'));
-  if (config.punitiveRoleIds.some(isOutranked)) findings.push(warning('bot_above_punitive_role'));
+  if (!isManageable(config.memberRoleId))
+    findings.push(error('bot_below_member_role'));
+  if (!isManageable(config.legacyRoleId))
+    findings.push(error('bot_below_legacy_role'));
+  if (config.staffRoleIds.some(isOutranked))
+    findings.push(warning('bot_above_staff_role'));
+  if (config.punitiveRoleIds.some(isOutranked))
+    findings.push(warning('bot_above_punitive_role'));
 
   return findings;
 }
@@ -251,7 +286,8 @@ function checkVerificationChannel(
 ): PreflightFinding[] {
   const channel = snapshot.verificationChannel;
   if (channel === null) return [error('verification_channel_missing')];
-  if (channel.guildId !== config.guildId) return [error('verification_channel_wrong_guild')];
+  if (channel.guildId !== config.guildId)
+    return [error('verification_channel_wrong_guild')];
 
   const findings: PreflightFinding[] = [];
   const permissions = botChannelPermissions(config, snapshot, channel);
@@ -264,26 +300,36 @@ function checkVerificationChannel(
   return findings;
 }
 
-function checkLogChannel(config: PreflightConfig, snapshot: PreflightSnapshot): PreflightFinding[] {
+function checkLogChannel(
+  config: PreflightConfig,
+  snapshot: PreflightSnapshot,
+): PreflightFinding[] {
   const channel = snapshot.logChannel;
   if (channel === null) return [error('log_channel_missing')];
-  if (channel.guildId !== config.guildId) return [error('log_channel_wrong_guild')];
+  if (channel.guildId !== config.guildId)
+    return [error('log_channel_wrong_guild')];
 
   const findings: PreflightFinding[] = [];
   const permissions = botChannelPermissions(config, snapshot, channel);
   if (!hasAllPermissions(permissions, LOG_CHANNEL_PERMISSIONS)) {
     findings.push(error('log_channel_bot_permissions'));
   }
-  if (everyoneCanView(config, snapshot, channel)) findings.push(error('log_channel_public'));
+  if (everyoneCanView(config, snapshot, channel))
+    findings.push(error('log_channel_public'));
   return findings;
 }
 
-function checkIdentity(config: PreflightConfig, snapshot: PreflightSnapshot): PreflightFinding[] {
+function checkIdentity(
+  config: PreflightConfig,
+  snapshot: PreflightSnapshot,
+): PreflightFinding[] {
   const findings: PreflightFinding[] = [];
   // log copies are found by their author, which must be the bot user of this application
-  if (snapshot.botUserId !== config.applicationId) findings.push(error('bot_user_not_application'));
+  if (snapshot.botUserId !== config.applicationId)
+    findings.push(error('bot_user_not_application'));
   // with serverwide 2FA, discord refuses manage roles unless the app owner account uses 2FA
-  if (snapshot.guildRequiresMfa) findings.push(warning('guild_requires_owner_2fa'));
+  if (snapshot.guildRequiresMfa)
+    findings.push(warning('guild_requires_owner_2fa'));
   return findings;
 }
 
@@ -300,6 +346,8 @@ export function evaluatePreflight(
   ];
 }
 
-export function hasPreflightErrors(findings: readonly PreflightFinding[]): boolean {
+export function hasPreflightErrors(
+  findings: readonly PreflightFinding[],
+): boolean {
   return findings.some((finding) => finding.severity === 'error');
 }

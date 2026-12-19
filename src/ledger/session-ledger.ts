@@ -1,4 +1,7 @@
-import type { PublicCode, VerificationState } from '../../shared/browser-contract';
+import type {
+  PublicCode,
+  VerificationState,
+} from '../../shared/browser-contract';
 import {
   MAX_AUTHORIZATIONS_PER_ATTEMPT,
   MAX_BROWSER_ATTEMPTS_PER_SESSION,
@@ -64,7 +67,10 @@ export function beginSession(
       nowMs - SESSION_START_WINDOW_MS,
     );
     const oldest = recent[0];
-    if (oldest !== undefined && recent.length >= MAX_SESSION_STARTS_PER_WINDOW) {
+    if (
+      oldest !== undefined &&
+      recent.length >= MAX_SESSION_STARTS_PER_WINDOW
+    ) {
       return {
         kind: 'rate_limited',
         retryAfterMs: oldest.created_at + SESSION_START_WINDOW_MS - nowMs,
@@ -114,7 +120,9 @@ const ACTIVE_PRE_GRANT_STATES: ReadonlySet<string> = new Set([
 ]);
 
 function isSessionLive(session: SessionRow, nowMs: number): boolean {
-  return ACTIVE_PRE_GRANT_STATES.has(session.state) && session.expires_at > nowMs;
+  return (
+    ACTIVE_PRE_GRANT_STATES.has(session.state) && session.expires_at > nowMs
+  );
 }
 
 type ExchangeEntryResult =
@@ -138,7 +146,8 @@ export function exchangeEntry(
       `SELECT ${SESSION_COLUMNS} FROM sessions WHERE entry_digest = ?`,
       input.entryDigest,
     );
-    if (session === undefined || !isSessionLive(session, input.nowMs)) return { kind: 'invalid' };
+    if (session === undefined || !isSessionLive(session, input.nowMs))
+      return { kind: 'invalid' };
 
     if (input.existingBrowserDigest !== null) {
       const existing = selectOne<{ id: string }>(
@@ -150,7 +159,8 @@ export function exchangeEntry(
       if (existing !== undefined) return { kind: 'reused' };
     }
 
-    if (session.browser_attempts >= MAX_BROWSER_ATTEMPTS_PER_SESSION) return { kind: 'exhausted' };
+    if (session.browser_attempts >= MAX_BROWSER_ATTEMPTS_PER_SESSION)
+      return { kind: 'exhausted' };
 
     execute(
       store,
@@ -232,27 +242,47 @@ function asPublicCode(value: string | null): PublicCode | null {
   }
 }
 
-function deriveStatus(attempt: AttemptRow, session: SessionRow, nowMs: number): AttemptStatus {
-  const base = { blockReason: session.block_reason, expiresAtMs: session.expires_at };
+function deriveStatus(
+  attempt: AttemptRow,
+  session: SessionRow,
+  nowMs: number,
+): AttemptStatus {
+  const base = {
+    blockReason: session.block_reason,
+    expiresAtMs: session.expires_at,
+  };
 
-  if (ACTIVE_PRE_GRANT_STATES.has(session.state) && session.expires_at <= nowMs) {
+  if (
+    ACTIVE_PRE_GRANT_STATES.has(session.state) &&
+    session.expires_at <= nowMs
+  ) {
     return { ...base, state: 'expired', code: null };
   }
   if (session.state === 'validating') {
     const claimIsLive =
-      attempt.submission_claim_expires_at !== null && attempt.submission_claim_expires_at > nowMs;
+      attempt.submission_claim_expires_at !== null &&
+      attempt.submission_claim_expires_at > nowMs;
     if (!claimIsLive) {
-      return { ...base, state: 'awaiting_challenge', code: 'challenge_unavailable' };
+      return {
+        ...base,
+        state: 'awaiting_challenge',
+        code: 'challenge_unavailable',
+      };
     }
   }
 
   const isAwaitingChallenge = session.state === 'awaiting_challenge';
   if (isAwaitingChallenge && attempt.identity_confirmed === 0) {
-    return { ...base, state: 'awaiting_oauth', code: asPublicCode(attempt.oauth_outcome) };
+    return {
+      ...base,
+      state: 'awaiting_oauth',
+      code: asPublicCode(attempt.oauth_outcome),
+    };
   }
   if (session.state === 'awaiting_oauth') {
     const claimExpired =
-      attempt.oauth_claim_expires_at !== null && attempt.oauth_claim_expires_at <= nowMs;
+      attempt.oauth_claim_expires_at !== null &&
+      attempt.oauth_claim_expires_at <= nowMs;
     const outcome = claimExpired ? 'oauth_failed' : attempt.oauth_outcome;
     return { ...base, state: 'awaiting_oauth', code: asPublicCode(outcome) };
   }
@@ -270,7 +300,9 @@ export function readAttemptStatus(
   nowMs: number,
 ): AttemptStatus | null {
   const found = selectAttempt(store, browserDigest);
-  return found === undefined ? null : deriveStatus(found.attempt, found.session, nowMs);
+  return found === undefined
+    ? null
+    : deriveStatus(found.attempt, found.session, nowMs);
 }
 
 type BeginAuthorizationResult =
@@ -291,12 +323,14 @@ export function beginAuthorization(
   return store.transactionSync(() => {
     const { nowMs } = input;
     const found = selectAttempt(store, input.browserDigest);
-    if (found === undefined || !isSessionLive(found.session, nowMs)) return { kind: 'invalid' };
+    if (found === undefined || !isSessionLive(found.session, nowMs))
+      return { kind: 'invalid' };
     const { attempt, session } = found;
     if (attempt.identity_confirmed !== 0) return { kind: 'invalid' };
 
     const claimIsLive =
-      attempt.oauth_claim_expires_at !== null && attempt.oauth_claim_expires_at > nowMs;
+      attempt.oauth_claim_expires_at !== null &&
+      attempt.oauth_claim_expires_at > nowMs;
     if (attempt.oauth_claim_id !== null && claimIsLive) return { kind: 'busy' };
 
     if (attempt.authorization_count >= MAX_AUTHORIZATIONS_PER_ATTEMPT) {
@@ -331,17 +365,24 @@ type ConsumeAuthorizationResult =
 
 export function consumeAuthorization(
   store: Store,
-  input: { readonly browserDigest: string; readonly stateDigest: string; readonly nowMs: number },
+  input: {
+    readonly browserDigest: string;
+    readonly stateDigest: string;
+    readonly nowMs: number;
+  },
 ): ConsumeAuthorizationResult {
   return store.transactionSync(() => {
     const { nowMs } = input;
     const found = selectAttempt(store, input.browserDigest);
-    if (found === undefined || !isSessionLive(found.session, nowMs)) return { kind: 'invalid' };
+    if (found === undefined || !isSessionLive(found.session, nowMs))
+      return { kind: 'invalid' };
     const { attempt, session } = found;
 
     const stateMatches =
-      attempt.state_digest !== null && attempt.state_digest === input.stateDigest;
-    const stateIsLive = attempt.state_expires_at !== null && attempt.state_expires_at > nowMs;
+      attempt.state_digest !== null &&
+      attempt.state_digest === input.stateDigest;
+    const stateIsLive =
+      attempt.state_expires_at !== null && attempt.state_expires_at > nowMs;
     if (!stateMatches || !stateIsLive || attempt.pkce_verifier === null) {
       return { kind: 'invalid' };
     }
@@ -389,11 +430,14 @@ export function finishAuthorization(
 
     const claimMatches = attempt.oauth_claim_id === input.claimId;
     const claimIsLive =
-      attempt.oauth_claim_expires_at !== null && attempt.oauth_claim_expires_at > nowMs;
-    if (!claimMatches || !claimIsLive || !isSessionLive(session, nowMs)) return { kind: 'stale' };
+      attempt.oauth_claim_expires_at !== null &&
+      attempt.oauth_claim_expires_at > nowMs;
+    if (!claimMatches || !claimIsLive || !isSessionLive(session, nowMs))
+      return { kind: 'stale' };
 
     if (input.identityUserId !== session.user_id) {
-      const failure = input.identityUserId === null ? 'oauth_failed' : 'wrong_account';
+      const failure =
+        input.identityUserId === null ? 'oauth_failed' : 'wrong_account';
       execute(
         store,
         `UPDATE attempts SET oauth_claim_id = NULL, oauth_claim_expires_at = NULL,
@@ -422,11 +466,16 @@ export function finishAuthorization(
 
 export function recordAuthorizationDenied(
   store: Store,
-  input: { readonly browserDigest: string; readonly stateDigest: string; readonly nowMs: number },
+  input: {
+    readonly browserDigest: string;
+    readonly stateDigest: string;
+    readonly nowMs: number;
+  },
 ): boolean {
   return store.transactionSync(() => {
     const found = selectAttempt(store, input.browserDigest);
-    if (found === undefined || !isSessionLive(found.session, input.nowMs)) return false;
+    if (found === undefined || !isSessionLive(found.session, input.nowMs))
+      return false;
     if (found.attempt.state_digest !== input.stateDigest) return false;
     execute(
       store,
@@ -439,21 +488,31 @@ export function recordAuthorizationDenied(
 }
 
 type ClaimSubmissionResult =
-  | { readonly kind: 'claimed'; readonly claimId: string; readonly idempotencyKey: string }
+  | {
+      readonly kind: 'claimed';
+      readonly claimId: string;
+      readonly idempotencyKey: string;
+    }
   | { readonly kind: 'in_flight' }
   | { readonly kind: 'invalid' }
   | { readonly kind: 'rate_limited'; readonly retryAfterMs: number };
 
 export function claimSubmission(
   store: Store,
-  input: { readonly browserDigest: string; readonly tokenDigest: string; readonly nowMs: number },
+  input: {
+    readonly browserDigest: string;
+    readonly tokenDigest: string;
+    readonly nowMs: number;
+  },
 ): ClaimSubmissionResult {
   return store.transactionSync(() => {
     const { nowMs } = input;
     const found = selectAttempt(store, input.browserDigest);
     if (found === undefined) return { kind: 'invalid' };
     // a browser resends a submit whose reply was lost
-    const settled = found.session.state === 'grant_queued' || found.session.state === 'verified';
+    const settled =
+      found.session.state === 'grant_queued' ||
+      found.session.state === 'verified';
     if (settled) return { kind: 'in_flight' };
     if (!isSessionLive(found.session, nowMs)) return { kind: 'invalid' };
     const { attempt, session } = found;
@@ -465,7 +524,10 @@ export function claimSubmission(
       return { kind: 'invalid' };
     }
 
-    const retryAfterMs = failureLockoutMs(recentFailureTimes(member, nowMs), nowMs);
+    const retryAfterMs = failureLockoutMs(
+      recentFailureTimes(member, nowMs),
+      nowMs,
+    );
     if (retryAfterMs !== null) return { kind: 'rate_limited', retryAfterMs };
 
     // lock is per session, two tabs on separate attempts must not both validate
@@ -505,7 +567,11 @@ export function claimSubmission(
       idempotencyKey,
       attempt.id,
     );
-    execute(store, `UPDATE sessions SET state = 'validating' WHERE id = ?`, session.id);
+    execute(
+      store,
+      `UPDATE sessions SET state = 'validating' WHERE id = ?`,
+      session.id,
+    );
     return { kind: 'claimed', claimId, idempotencyKey };
   });
 }
@@ -534,8 +600,10 @@ export function finalizeChallenge(
     // suspended handler whose lease was replaced must not commit, even with a valid session
     const claimMatches = attempt.submission_claim_id === input.claimId;
     const claimIsLive =
-      attempt.submission_claim_expires_at !== null && attempt.submission_claim_expires_at > nowMs;
-    if (!claimMatches || !claimIsLive || session.state !== 'validating') return { kind: 'stale' };
+      attempt.submission_claim_expires_at !== null &&
+      attempt.submission_claim_expires_at > nowMs;
+    if (!claimMatches || !claimIsLive || session.state !== 'validating')
+      return { kind: 'stale' };
 
     const member = selectMember(store, session.user_id);
     const isCurrent =
@@ -550,12 +618,20 @@ export function finalizeChallenge(
          WHERE id = ?`,
         attempt.id,
       );
-      execute(store, `UPDATE sessions SET state = 'expired' WHERE id = ?`, session.id);
+      execute(
+        store,
+        `UPDATE sessions SET state = 'expired' WHERE id = ?`,
+        session.id,
+      );
       return { kind: 'stale' };
     }
 
     if (outcome === 'unavailable') {
-      execute(store, `UPDATE sessions SET state = 'awaiting_challenge' WHERE id = ?`, session.id);
+      execute(
+        store,
+        `UPDATE sessions SET state = 'awaiting_challenge' WHERE id = ?`,
+        session.id,
+      );
       execute(
         store,
         `UPDATE attempts SET challenge_outcome = 'challenge_unavailable',
@@ -575,7 +651,11 @@ export function finalizeChallenge(
         nowMs,
         member.user_id,
       );
-      execute(store, `UPDATE sessions SET state = 'awaiting_challenge' WHERE id = ?`, session.id);
+      execute(
+        store,
+        `UPDATE sessions SET state = 'awaiting_challenge' WHERE id = ?`,
+        session.id,
+      );
       execute(
         store,
         `UPDATE attempts SET challenge_outcome = 'challenge_failed',
@@ -584,11 +664,23 @@ export function finalizeChallenge(
          WHERE id = ?`,
         attempt.id,
       );
-      return { kind: 'failed', retryAfterMs: failureLockoutMs(failures, nowMs) };
+      return {
+        kind: 'failed',
+        retryAfterMs: failureLockoutMs(failures, nowMs),
+      };
     }
 
-    const { revision } = advanceRoleIntent(store, member.user_id, 'present', nowMs);
-    execute(store, `UPDATE sessions SET state = 'grant_queued' WHERE id = ?`, session.id);
+    const { revision } = advanceRoleIntent(
+      store,
+      member.user_id,
+      'present',
+      nowMs,
+    );
+    execute(
+      store,
+      `UPDATE sessions SET state = 'grant_queued' WHERE id = ?`,
+      session.id,
+    );
     execute(
       store,
       `UPDATE attempts SET submission_token_digest = NULL, submission_idempotency_key = NULL,

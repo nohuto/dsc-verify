@@ -37,7 +37,12 @@ export type CommandDefinition = {
 };
 
 function memberOption(required: boolean): CommandOption {
-  return { type: OPTION_TYPE_USER, name: 'member', description: 'Member to act on', required };
+  return {
+    type: OPTION_TYPE_USER,
+    name: 'member',
+    description: 'Member to act on',
+    required,
+  };
 }
 
 const REASON_OPTION: CommandOption = {
@@ -89,7 +94,8 @@ export const COMMANDS: readonly CommandDefinition[] = [
       {
         type: OPTION_TYPE_SUB_COMMAND,
         name: 'approve',
-        description: 'Approve a member without the account age and challenge checks',
+        description:
+          'Approve a member without the account age and challenge checks',
         options: [memberOption(true), REASON_OPTION],
       },
       {

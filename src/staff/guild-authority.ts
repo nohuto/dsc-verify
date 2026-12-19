@@ -15,7 +15,10 @@ export async function readGuildAuthority(
 ): Promise<RestOutcome<GuildAuthority>> {
   const guild = await getGuild(rest, guildId);
   if (guild.kind !== 'ok') return guild;
-  return { kind: 'ok', value: { guildId, ownerId: guild.value.ownerId, roles: guild.value.roles } };
+  return {
+    kind: 'ok',
+    value: { guildId, ownerId: guild.value.ownerId, roles: guild.value.roles },
+  };
 }
 
 export function guildStaffActor(

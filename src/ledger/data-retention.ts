@@ -44,10 +44,15 @@ export function eraseMemberData(
        RETURNING id`,
       userId,
     );
-    if (pendingRemoval === 0) execute(store, 'DELETE FROM members WHERE user_id = ?', userId);
+    if (pendingRemoval === 0)
+      execute(store, 'DELETE FROM members WHERE user_id = ?', userId);
 
     // records of actions this person took on others stay attributable until normal retention
-    const events = selectAll<{ id: string; delivery_state: string; message_ids: string }>(
+    const events = selectAll<{
+      id: string;
+      delivery_state: string;
+      message_ids: string;
+    }>(
       store,
       'SELECT id, delivery_state, message_ids FROM audit_events WHERE subject_id = ?',
       userId,
@@ -90,13 +95,19 @@ function eraseAuditEvent(
      WHERE id = ?`,
     event.id,
   );
-  if (parseMessageIds(event.message_ids).length > 0) enqueueLogDelete(store, event.id, nowMs);
-  if (event.delivery_state !== 'delivered') enqueueErasureSearch(store, event.id, nowMs);
+  if (parseMessageIds(event.message_ids).length > 0)
+    enqueueLogDelete(store, event.id, nowMs);
+  if (event.delivery_state !== 'delivered')
+    enqueueErasureSearch(store, event.id, nowMs);
 }
 
 // rows are only removed once no valid work can reference them, returns whether any data is still
 // retained
-export function runCleanup(store: Store, nowMs: number, batchSize: number): boolean {
+export function runCleanup(
+  store: Store,
+  nowMs: number,
+  batchSize: number,
+): boolean {
   return store.transactionSync(() => {
     // one scan of the open jobs
     execute(

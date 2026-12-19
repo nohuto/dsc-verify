@@ -19,8 +19,12 @@ export function readCookie(request: Request, name: string): CookieResult {
   return result;
 }
 
-export function buildBrowserCookie(value: string, maxAgeSeconds: number): string {
-  if (/[^A-Za-z0-9_.-]/.test(value)) throw new Error('Invalid browser cookie value.');
+export function buildBrowserCookie(
+  value: string,
+  maxAgeSeconds: number,
+): string {
+  if (/[^A-Za-z0-9_.-]/.test(value))
+    throw new Error('Invalid browser cookie value.');
   if (!Number.isSafeInteger(maxAgeSeconds) || maxAgeSeconds < 0) {
     throw new Error('Invalid browser cookie lifetime.');
   }

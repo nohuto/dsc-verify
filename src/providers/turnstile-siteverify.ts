@@ -3,7 +3,8 @@ import { UPSTREAM_TIMEOUT_MS, USER_AGENT } from './discord-rest';
 
 export const TURNSTILE_ACTION = 'discord_verify';
 export const TURNSTILE_TOKEN_MAX_LENGTH = 2048;
-export const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+export const SITEVERIFY_URL =
+  'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 
 type ChallengeExpectation = {
   readonly hostname: string;
@@ -11,12 +12,17 @@ type ChallengeExpectation = {
 };
 type SiteverifyOutcome =
   | { readonly kind: 'passed' }
-  | { readonly kind: 'failed'; readonly reason: 'rejected' | 'context_mismatch' }
+  | {
+      readonly kind: 'failed';
+      readonly reason: 'rejected' | 'context_mismatch';
+    }
   | { readonly kind: 'unavailable' };
 
 export function isPlausibleChallengeToken(token: unknown): token is string {
   return (
-    typeof token === 'string' && token.length > 0 && token.length <= TURNSTILE_TOKEN_MAX_LENGTH
+    typeof token === 'string' &&
+    token.length > 0 &&
+    token.length <= TURNSTILE_TOKEN_MAX_LENGTH
   );
 }
 
@@ -29,7 +35,8 @@ export async function verifyChallenge(options: {
   nowMs: number;
   timeoutMs?: number;
 }): Promise<SiteverifyOutcome> {
-  if (!isPlausibleChallengeToken(options.token)) return { kind: 'failed', reason: 'rejected' };
+  if (!isPlausibleChallengeToken(options.token))
+    return { kind: 'failed', reason: 'rejected' };
   try {
     const body = {
       secret: options.secret,
@@ -46,10 +53,13 @@ export async function verifyChallenge(options: {
     });
     if (!response.ok) return { kind: 'unavailable' };
     const result: unknown = await response.json();
-    if (!record(result) || typeof result['success'] !== 'boolean') return { kind: 'unavailable' };
+    if (!record(result) || typeof result['success'] !== 'boolean')
+      return { kind: 'unavailable' };
     if (result['success']) {
       const challengeTs =
-        typeof result['challenge_ts'] === 'string' ? Date.parse(result['challenge_ts']) : NaN;
+        typeof result['challenge_ts'] === 'string'
+          ? Date.parse(result['challenge_ts'])
+          : NaN;
       const ageMs = options.nowMs - challengeTs;
       if (
         result['hostname'] !== options.expected.hostname ||
@@ -64,16 +74,29 @@ export async function verifyChallenge(options: {
       return { kind: 'passed' };
     }
     const errors = result['error-codes'];
-    if (!Array.isArray(errors) || !errors.every((code: unknown) => typeof code === 'string'))
+    if (
+      !Array.isArray(errors) ||
+      !errors.every((code: unknown) => typeof code === 'string')
+    )
       return { kind: 'unavailable' };
     // a wrong secret fails every member, only the operator can fix it
-    if (errors.some((code) => code === 'missing-input-secret' || code === 'invalid-input-secret')) {
+    if (
+      errors.some(
+        (code) =>
+          code === 'missing-input-secret' || code === 'invalid-input-secret',
+      )
+    ) {
       console.error(
-        JSON.stringify({ event: 'configuration_invalid', detail: 'TURNSTILE_SECRET_KEY' }),
+        JSON.stringify({
+          event: 'configuration_invalid',
+          detail: 'TURNSTILE_SECRET_KEY',
+        }),
       );
       return { kind: 'unavailable' };
     }
-    if (errors.some((code) => code === 'internal-error' || code === 'bad-request')) {
+    if (
+      errors.some((code) => code === 'internal-error' || code === 'bad-request')
+    ) {
       return { kind: 'unavailable' };
     }
     return { kind: 'failed', reason: 'rejected' };

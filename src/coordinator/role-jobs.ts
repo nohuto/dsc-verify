@@ -1,7 +1,12 @@
 import { decideAdmission } from '../admission/admission-rules';
 import type { MemberSnapshot } from '../admission/admission-rules';
 import { pauseForFault, readSettings } from '../ledger/guild-settings';
-import { bindRemovalJoin, finishJob, markMutation, rescheduleJob } from '../ledger/job-queue';
+import {
+  bindRemovalJoin,
+  finishJob,
+  markMutation,
+  rescheduleJob,
+} from '../ledger/job-queue';
 import type { JobRow } from '../ledger/job-queue';
 import { readRoleIntent } from '../ledger/member-intents';
 import type { RoleIntent } from '../ledger/member-intents';
@@ -20,7 +25,11 @@ import {
 import type { RestFailure } from '../providers/discord-rest';
 import { guildStaffActor, readGuildAuthority } from '../staff/guild-authority';
 import { authorizeStaffAction } from '../staff/staff-authority';
-import { blockForRateLimit, deferForRateLimit, deferWithBackoff } from './job-context';
+import {
+  blockForRateLimit,
+  deferForRateLimit,
+  deferWithBackoff,
+} from './job-context';
 import type { JobContext, JobRunResult, RateLimited } from './job-context';
 import {
   MAX_REMOVAL_ATTEMPTS,
@@ -38,26 +47,42 @@ function hasAccessRole(context: JobContext, member: MemberSnapshot): boolean {
   return member.roleIds.includes(context.config.memberRoleId);
 }
 
-function isLatestIntent(intent: RoleIntent | null, job: JobRow): intent is RoleIntent {
+function isLatestIntent(
+  intent: RoleIntent | null,
+  job: JobRow,
+): intent is RoleIntent {
   return intent !== null && intent.revision === job.role_revision;
 }
 
 function roleTarget(context: JobContext, userId: string) {
-  return { guildId: context.config.guildId, userId, roleId: context.config.memberRoleId };
+  return {
+    guildId: context.config.guildId,
+    userId,
+    roleId: context.config.memberRoleId,
+  };
 }
 
 function pauseForAccessFault(context: JobContext, failure: RestFailure): void {
-  const code = failure.kind === 'not_found' ? 'discord_role_missing' : 'discord_access_denied';
+  const code =
+    failure.kind === 'not_found'
+      ? 'discord_role_missing'
+      : 'discord_access_denied';
   pauseForFault(context.store, code, context.nowMs());
 }
 
-function mutationAfter(result: { readonly kind: string }): 'applied' | 'uncertain' | 'none' {
+function mutationAfter(result: {
+  readonly kind: string;
+}): 'applied' | 'uncertain' | 'none' {
   if (result.kind === 'ok') return 'applied';
   return result.kind === 'uncertain' ? 'uncertain' : 'none';
 }
 
 // request may still land after this job is gone, reconciliation watches for it
-function carryUncertainty(context: JobContext, job: JobRow, userId: string): void {
+function carryUncertainty(
+  context: JobContext,
+  job: JobRow,
+  userId: string,
+): void {
   if (job.mutation_state !== 'uncertain') return;
   const nowMs = context.nowMs();
   scheduleReconcile(context.store, {
@@ -68,11 +93,18 @@ function carryUncertainty(context: JobContext, job: JobRow, userId: string): voi
   });
 }
 
-export async function runGrantJob(context: JobContext, job: JobRow): Promise<JobRunResult> {
+export async function runGrantJob(
+  context: JobContext,
+  job: JobRow,
+): Promise<JobRunResult> {
   const { store, config, rest } = context;
   const userId = job.user_id;
   if (userId === null) {
-    finishJob(store, job, { state: 'cancelled', result: 'invalid', nowMs: context.nowMs() });
+    finishJob(store, job, {
+      state: 'cancelled',
+      result: 'invalid',
+      nowMs: context.nowMs(),
+    });
     return 'continue';
   }
   carryUncertainty(context, job, userId);
@@ -97,18 +129,24 @@ export async function runGrantJob(context: JobContext, job: JobRow): Promise<Job
       });
       return 'continue';
     }
-    if (authority !== 'allowed') return handleGrantReadFailure(context, job, authority);
+    if (authority !== 'allowed')
+      return handleGrantReadFailure(context, job, authority);
   }
 
   const fetched = await getGuildMember(rest, config.guildId, userId);
-  if (fetched.kind !== 'ok') return handleGrantReadFailure(context, job, fetched);
+  if (fetched.kind !== 'ok')
+    return handleGrantReadFailure(context, job, fetched);
   const member = fetched.value;
 
   // intent may have changed during the awaits above, read it again before deciding
   const intent = readRoleIntent(store, userId);
   const nowMs = context.nowMs();
   if (!isLatestIntent(intent, job)) {
-    abandonGrant(store, job, { outcome: 'superseded', sessionState: 'cancelled', nowMs });
+    abandonGrant(store, job, {
+      outcome: 'superseded',
+      sessionState: 'cancelled',
+      nowMs,
+    });
     return 'continue';
   }
 
@@ -133,7 +171,11 @@ export async function runGrantJob(context: JobContext, job: JobRow): Promise<Job
     case 'admit':
       return applyGrant(context, job, member);
     case 'too_young':
-      abandonGrant(store, job, { outcome: 'too_young', sessionState: 'blocked', nowMs });
+      abandonGrant(store, job, {
+        outcome: 'too_young',
+        sessionState: 'blocked',
+        nowMs,
+      });
       return 'continue';
     case 'blocked':
       abandonGrant(store, job, {
@@ -152,16 +194,19 @@ async function applyGrant(
 ): Promise<JobRunResult> {
   const { store, rest } = context;
   // marker goes first, a crash during the request then recovers as uncertain
-  if (!markMutation(store, job, 'in_flight', context.nowMs())) return 'continue';
+  if (!markMutation(store, job, 'in_flight', context.nowMs()))
+    return 'continue';
 
-  const auditReason = job.actor_id === null ? GRANT_AUDIT_REASON : STAFF_GRANT_AUDIT_REASON;
+  const auditReason =
+    job.actor_id === null ? GRANT_AUDIT_REASON : STAFF_GRANT_AUDIT_REASON;
   const result = await changeMemberRole(rest, 'PUT', {
     ...roleTarget(context, member.userId),
     auditReason,
   });
   const nowMs = context.nowMs();
   // erasure or a lease takeover during the request means this job no longer owns the outcome
-  if (!markMutation(store, job, mutationAfter(result), nowMs)) return 'continue';
+  if (!markMutation(store, job, mutationAfter(result), nowMs))
+    return 'continue';
 
   switch (result.kind) {
     case 'ok': {
@@ -172,7 +217,11 @@ async function applyGrant(
           firstRunAt: nowMs,
           nowMs,
         });
-        finishJob(store, job, { state: 'cancelled', result: 'stale_apply', nowMs });
+        finishJob(store, job, {
+          state: 'cancelled',
+          result: 'stale_apply',
+          nowMs,
+        });
         return 'continue';
       }
       return finishConfirmedGrant(context, job, member);
@@ -188,13 +237,22 @@ async function applyGrant(
       return deferGrantForRateLimit(context, job, result);
     case 'forbidden':
       pauseForAccessFault(context, result);
-      abandonGrant(store, job, { outcome: 'operator_fault', sessionState: 'blocked', nowMs });
+      abandonGrant(store, job, {
+        outcome: 'operator_fault',
+        sessionState: 'blocked',
+        nowMs,
+      });
       return 'continue';
     case 'not_found':
-      if (result.code === DISCORD_ERROR_UNKNOWN_ROLE) pauseForAccessFault(context, result);
+      if (result.code === DISCORD_ERROR_UNKNOWN_ROLE)
+        pauseForAccessFault(context, result);
       abandonGrant(store, job, {
-        outcome: result.code === DISCORD_ERROR_UNKNOWN_ROLE ? 'operator_fault' : 'member_left',
-        sessionState: result.code === DISCORD_ERROR_UNKNOWN_ROLE ? 'blocked' : 'cancelled',
+        outcome:
+          result.code === DISCORD_ERROR_UNKNOWN_ROLE
+            ? 'operator_fault'
+            : 'member_left',
+        sessionState:
+          result.code === DISCORD_ERROR_UNKNOWN_ROLE ? 'blocked' : 'cancelled',
         nowMs,
       });
       return 'continue';
@@ -221,7 +279,8 @@ async function finishConfirmedGrant(
       roleId: legacyRoleId,
       auditReason: LEGACY_AUDIT_REASON,
     });
-    if (removed.kind === 'rate_limited') return blockForRateLimit(context, removed);
+    if (removed.kind === 'rate_limited')
+      return blockForRateLimit(context, removed);
   }
   return 'continue';
 }
@@ -233,10 +292,17 @@ function deferGrantForRateLimit(
   failure: RateLimited,
 ): JobRunResult {
   const nowMs = context.nowMs();
-  if (job.deadline_at === null || nowMs + failure.retryAfterMs < job.deadline_at) {
+  if (
+    job.deadline_at === null ||
+    nowMs + failure.retryAfterMs < job.deadline_at
+  ) {
     return deferForRateLimit(context, job, failure);
   }
-  abandonGrant(context.store, job, { outcome: 'expired', sessionState: 'expired', nowMs });
+  abandonGrant(context.store, job, {
+    outcome: 'expired',
+    sessionState: 'expired',
+    nowMs,
+  });
   return blockForRateLimit(context, failure, nowMs);
 }
 
@@ -275,7 +341,11 @@ function handleGrantReadFailure(
 function deferGrant(context: JobContext, job: JobRow): JobRunResult {
   const nowMs = context.nowMs();
   if (job.deadline_at !== null && nowMs >= job.deadline_at) {
-    abandonGrant(context.store, job, { outcome: 'expired', sessionState: 'expired', nowMs });
+    abandonGrant(context.store, job, {
+      outcome: 'expired',
+      sessionState: 'expired',
+      nowMs,
+    });
     return 'continue';
   }
   return deferWithBackoff(context, job);
@@ -302,7 +372,11 @@ async function checkApproverAuthority(
 }
 
 // rejoined member is a different membership, old cleanup must never touch it
-function bindJoinOrCancel(context: JobContext, job: JobRow, member: MemberSnapshot): boolean {
+function bindJoinOrCancel(
+  context: JobContext,
+  job: JobRow,
+  member: MemberSnapshot,
+): boolean {
   if (job.joined_at === null) {
     bindRemovalJoin(context.store, job, member.joinedAtMs);
     return false;
@@ -317,40 +391,59 @@ function bindJoinOrCancel(context: JobContext, job: JobRow, member: MemberSnapsh
   return true;
 }
 
-export async function runRemoveJob(context: JobContext, job: JobRow): Promise<JobRunResult> {
+export async function runRemoveJob(
+  context: JobContext,
+  job: JobRow,
+): Promise<JobRunResult> {
   const { store, config, rest } = context;
   const userId = job.user_id;
   if (userId === null) {
-    finishJob(store, job, { state: 'cancelled', result: 'invalid', nowMs: context.nowMs() });
+    finishJob(store, job, {
+      state: 'cancelled',
+      result: 'invalid',
+      nowMs: context.nowMs(),
+    });
     return 'continue';
   }
   carryUncertainty(context, job, userId);
 
   if (!isLatestIntent(readRoleIntent(store, userId), job)) {
-    finishJob(store, job, { state: 'done', result: 'superseded', nowMs: context.nowMs() });
+    finishJob(store, job, {
+      state: 'done',
+      result: 'superseded',
+      nowMs: context.nowMs(),
+    });
     return 'continue';
   }
 
   const fetched = await getGuildMember(rest, config.guildId, userId);
-  if (fetched.kind === 'not_found') return recordRemoval(context, job, 'member_left');
+  if (fetched.kind === 'not_found')
+    return recordRemoval(context, job, 'member_left');
   if (fetched.kind !== 'ok') return handleRemovalFailure(context, job, fetched);
   const member = fetched.value;
 
   if (bindJoinOrCancel(context, job, member)) return 'continue';
-  if (!hasAccessRole(context, member)) return recordRemoval(context, job, 'observed_absent');
+  if (!hasAccessRole(context, member))
+    return recordRemoval(context, job, 'observed_absent');
 
   if (!isLatestIntent(readRoleIntent(store, userId), job)) {
-    finishJob(store, job, { state: 'done', result: 'superseded', nowMs: context.nowMs() });
+    finishJob(store, job, {
+      state: 'done',
+      result: 'superseded',
+      nowMs: context.nowMs(),
+    });
     return 'continue';
   }
-  if (!markMutation(store, job, 'in_flight', context.nowMs())) return 'continue';
+  if (!markMutation(store, job, 'in_flight', context.nowMs()))
+    return 'continue';
 
   const result = await changeMemberRole(rest, 'DELETE', {
     ...roleTarget(context, userId),
     auditReason: REMOVAL_AUDIT_REASON,
   });
   const nowMs = context.nowMs();
-  if (!markMutation(store, job, mutationAfter(result), nowMs)) return 'continue';
+  if (!markMutation(store, job, mutationAfter(result), nowMs))
+    return 'continue';
 
   if (result.kind === 'uncertain') {
     scheduleReconcile(store, {
@@ -362,22 +455,28 @@ export async function runRemoveJob(context: JobContext, job: JobRow): Promise<Jo
     return handleRemovalFailure(context, job, result);
   }
   if (result.kind !== 'ok') {
-    if (result.kind === 'not_found' && result.code !== DISCORD_ERROR_UNKNOWN_ROLE) {
+    if (
+      result.kind === 'not_found' &&
+      result.code !== DISCORD_ERROR_UNKNOWN_ROLE
+    ) {
       return recordRemoval(context, job, 'member_left');
     }
     return handleRemovalFailure(context, job, result);
   }
 
   const observed = await getGuildMember(rest, config.guildId, userId);
-  if (observed.kind === 'not_found') return recordRemoval(context, job, 'member_left');
-  if (observed.kind !== 'ok') return handleRemovalFailure(context, job, observed);
+  if (observed.kind === 'not_found')
+    return recordRemoval(context, job, 'member_left');
+  if (observed.kind !== 'ok')
+    return handleRemovalFailure(context, job, observed);
   return hasAccessRole(context, observed.value)
     ? retryRemoval(context, job)
     : recordRemoval(context, job, 'observed_absent');
 }
 
 function retryRemoval(context: JobContext, job: JobRow): JobRunResult {
-  if (job.attempts + 1 < MAX_REMOVAL_ATTEMPTS) return deferWithBackoff(context, job);
+  if (job.attempts + 1 < MAX_REMOVAL_ATTEMPTS)
+    return deferWithBackoff(context, job);
   recordRoleOutcome(context.store, job, {
     state: 'unresolved',
     result: 'retries_exhausted',
@@ -387,7 +486,11 @@ function retryRemoval(context: JobContext, job: JobRow): JobRunResult {
   return 'continue';
 }
 
-function recordRemoval(context: JobContext, job: JobRow, result: string): JobRunResult {
+function recordRemoval(
+  context: JobContext,
+  job: JobRow,
+  result: string,
+): JobRunResult {
   recordRoleOutcome(context.store, job, {
     state: 'done',
     result,
@@ -439,9 +542,14 @@ async function mayRestoreGrant(
   if (grant.actorId !== null) {
     const authority = await checkApproverAuthority(context, grant.actorId);
     if (authority === 'denied') return false;
-    if (authority !== 'allowed') return authority.kind === 'rate_limited' ? authority : false;
+    if (authority !== 'allowed')
+      return authority.kind === 'rate_limited' ? authority : false;
     // the member may have been restricted during the authority check
-    const fresh = await getGuildMember(context.rest, config.guildId, member.userId);
+    const fresh = await getGuildMember(
+      context.rest,
+      config.guildId,
+      member.userId,
+    );
     if (fresh.kind === 'rate_limited') return fresh;
     if (fresh.kind !== 'ok') return false;
     snapshot = fresh.value;
@@ -450,7 +558,8 @@ async function mayRestoreGrant(
   // reset or erasure may have landed during the authority check
   const latest = readRoleIntent(store, member.userId);
   if (latest === null || latest.revision !== intent.revision) return false;
-  if (readLatestGrant(store, member.userId, intent.revision) === null) return false;
+  if (readLatestGrant(store, member.userId, intent.revision) === null)
+    return false;
   const decision = decideAdmission({
     member: snapshot,
     accessRoleId: config.memberRoleId,
@@ -470,20 +579,32 @@ async function mayRestoreGrant(
 
 // one check of the 5/30/120 second schedule, always uses the latest intent, a later authorized
 // grant inherits earlier uncertainty instead of being undone by it
-export async function runReconcileJob(context: JobContext, job: JobRow): Promise<JobRunResult> {
+export async function runReconcileJob(
+  context: JobContext,
+  job: JobRow,
+): Promise<JobRunResult> {
   const { store, config, rest } = context;
   const userId = job.user_id;
   if (userId === null) {
-    finishJob(store, job, { state: 'cancelled', result: 'invalid', nowMs: context.nowMs() });
+    finishJob(store, job, {
+      state: 'cancelled',
+      result: 'invalid',
+      nowMs: context.nowMs(),
+    });
     return 'continue';
   }
 
   const fetched = await getGuildMember(rest, config.guildId, userId);
   if (fetched.kind === 'not_found') {
-    finishJob(store, job, { state: 'done', result: 'member_left', nowMs: context.nowMs() });
+    finishJob(store, job, {
+      state: 'done',
+      result: 'member_left',
+      nowMs: context.nowMs(),
+    });
     return 'continue';
   }
-  if (fetched.kind === 'rate_limited') return deferForRateLimit(context, job, fetched);
+  if (fetched.kind === 'rate_limited')
+    return deferForRateLimit(context, job, fetched);
   if (fetched.kind !== 'ok') return advanceReconcile(context, job, false);
   const member = fetched.value;
 
@@ -493,7 +614,8 @@ export async function runReconcileJob(context: JobContext, job: JobRow): Promise
   const desired = intent?.desired ?? null;
   const hasRole = hasAccessRole(context, member);
   if (desired === null) return advanceReconcile(context, job, !hasRole);
-  if (hasRole === (desired === 'present')) return advanceReconcile(context, job, true);
+  if (hasRole === (desired === 'present'))
+    return advanceReconcile(context, job, true);
 
   if (desired === 'present') {
     const restore = await mayRestoreGrant(context, member, intent);
@@ -502,22 +624,35 @@ export async function runReconcileJob(context: JobContext, job: JobRow): Promise
   }
 
   // compensation happens only after the fresh membership, join and latest-intent checks above
-  if (!markMutation(store, job, 'in_flight', context.nowMs())) return 'continue';
-  const compensation = await changeMemberRole(rest, desired === 'absent' ? 'DELETE' : 'PUT', {
-    ...roleTarget(context, userId),
-    auditReason: RECONCILE_AUDIT_REASON,
-  });
-  if (!markMutation(store, job, mutationAfter(compensation), context.nowMs())) return 'continue';
-  if (compensation.kind === 'rate_limited') return deferForRateLimit(context, job, compensation);
+  if (!markMutation(store, job, 'in_flight', context.nowMs()))
+    return 'continue';
+  const compensation = await changeMemberRole(
+    rest,
+    desired === 'absent' ? 'DELETE' : 'PUT',
+    {
+      ...roleTarget(context, userId),
+      auditReason: RECONCILE_AUDIT_REASON,
+    },
+  );
+  if (!markMutation(store, job, mutationAfter(compensation), context.nowMs()))
+    return 'continue';
+  if (compensation.kind === 'rate_limited')
+    return deferForRateLimit(context, job, compensation);
 
   const observed = await getGuildMember(rest, config.guildId, userId);
-  if (observed.kind === 'rate_limited') return deferForRateLimit(context, job, observed);
+  if (observed.kind === 'rate_limited')
+    return deferForRateLimit(context, job, observed);
   const matches =
-    observed.kind === 'ok' && hasAccessRole(context, observed.value) === (desired === 'present');
+    observed.kind === 'ok' &&
+    hasAccessRole(context, observed.value) === (desired === 'present');
   return advanceReconcile(context, job, matches);
 }
 
-function advanceReconcile(context: JobContext, job: JobRow, matches: boolean): JobRunResult {
+function advanceReconcile(
+  context: JobContext,
+  job: JobRow,
+  matches: boolean,
+): JobRunResult {
   const { store } = context;
   const nowMs = context.nowMs();
   const nextDelay = RECONCILE_DELAYS_MS[job.attempts + 1];

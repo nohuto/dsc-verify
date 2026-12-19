@@ -50,7 +50,11 @@ export type ConfigurationStatus = {
 
 export function readConfigurationStatus(store: Store): ConfigurationStatus {
   const settings = readSettings(store);
-  const jobs = selectOne<{ queued: number; oldest: number | null; unresolved: number }>(
+  const jobs = selectOne<{
+    queued: number;
+    oldest: number | null;
+    unresolved: number;
+  }>(
     store,
     `SELECT count(*) FILTER (WHERE state IN ('queued', 'running')) AS queued,
        min(next_run_at) FILTER (WHERE state IN ('queued', 'running')) AS oldest,

@@ -2,10 +2,17 @@ import { VERIFY_BUTTON_CUSTOM_ID } from '../../shared/slash-commands';
 import type { JourneyContext } from '../admission/member-journey';
 import { verifyInteractionSignature } from '../crypto/interaction-signature';
 import type { AppConfig } from '../deployment-config';
-import { MAX_DISCORD_BODY_BYTES, parseJson, readBoundedBody } from '../http/bounded-body';
+import {
+  MAX_DISCORD_BODY_BYTES,
+  parseJson,
+  readBoundedBody,
+} from '../http/bounded-body';
 import { errorResponse } from '../http/secure-responses';
 import { decodeInteraction } from '../providers/discord-interactions';
-import type { CommandInteraction, ComponentInteraction } from '../providers/discord-interactions';
+import type {
+  CommandInteraction,
+  ComponentInteraction,
+} from '../providers/discord-interactions';
 import { ephemeralReply, pongReply } from './interaction-replies';
 import { startMemberVerification } from './member-verify';
 import { handleStaffCommand } from './staff-commands';
@@ -13,7 +20,10 @@ import { handleStaffCommand } from './staff-commands';
 const GUILD_INTERACTION_CONTEXT = 0;
 
 function invalidSignatureResponse(): Response {
-  return errorResponse(401, { code: 'forbidden', message: 'Invalid request signature.' });
+  return errorResponse(401, {
+    code: 'forbidden',
+    message: 'Invalid request signature.',
+  });
 }
 
 // guild installation key decides, a member who also installed the app personally is still in the
@@ -25,7 +35,8 @@ function isConfiguredGuildContext(
   return (
     interaction.applicationId === config.applicationId &&
     interaction.guildId === config.guildId &&
-    (interaction.context === null || interaction.context === GUILD_INTERACTION_CONTEXT) &&
+    (interaction.context === null ||
+      interaction.context === GUILD_INTERACTION_CONTEXT) &&
     interaction.guildInstallOwner === config.guildId
   );
 }
@@ -36,7 +47,10 @@ export async function handleDiscordInteraction(
 ): Promise<Response> {
   const body = await readBoundedBody(request, MAX_DISCORD_BODY_BYTES);
   if (!body.ok) {
-    return errorResponse(413, { code: 'invalid_request', message: 'Request too large.' });
+    return errorResponse(413, {
+      code: 'invalid_request',
+      message: 'Request too large.',
+    });
   }
 
   const signature = await verifyInteractionSignature({
@@ -51,7 +65,10 @@ export async function handleDiscordInteraction(
   const parsed = parseJson(body.bytes);
   const interaction = parsed.ok ? decodeInteraction(parsed.value) : null;
   if (interaction === null) {
-    return errorResponse(400, { code: 'invalid_request', message: 'Malformed interaction.' });
+    return errorResponse(400, {
+      code: 'invalid_request',
+      message: 'Malformed interaction.',
+    });
   }
 
   switch (interaction.type) {
@@ -64,21 +81,30 @@ export async function handleDiscordInteraction(
   }
 
   if (!isConfiguredGuildContext(interaction, context.config)) {
-    return ephemeralReply({ content: 'This only works inside the configured server.' });
+    return ephemeralReply({
+      content: 'This only works inside the configured server.',
+    });
   }
   const { member } = interaction;
-  if (member === null) return ephemeralReply({ content: 'This only works inside the server.' });
+  if (member === null)
+    return ephemeralReply({ content: 'This only works inside the server.' });
 
   if (interaction.type === 'component') {
     if (interaction.customId !== VERIFY_BUTTON_CUSTOM_ID) {
       return ephemeralReply({ content: "That control isn't supported." });
     }
-    return startMemberVerification({ operationId: interaction.id, member }, context);
+    return startMemberVerification(
+      { operationId: interaction.id, member },
+      context,
+    );
   }
 
   switch (interaction.commandName) {
     case 'verify':
-      return startMemberVerification({ operationId: interaction.id, member }, context);
+      return startMemberVerification(
+        { operationId: interaction.id, member },
+        context,
+      );
     case 'verification':
       return handleStaffCommand(interaction, member, context);
     default:

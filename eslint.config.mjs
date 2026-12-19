@@ -1,5 +1,6 @@
 import js from '@eslint/js';
 import prettier from 'eslint-config-prettier';
+import { defineConfig, globalIgnores } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
 const NODE_IMPORTS = {
@@ -10,22 +11,23 @@ const NODE_IMPORTS = {
 const RESTRICTED_GLOBALS = [
   'error',
   { name: 'Buffer', message: 'Worker and browser code must use Web APIs.' },
-  { name: 'process', message: 'Worker and browser code must use validated configuration.' },
+  {
+    name: 'process',
+    message: 'Worker and browser code must use validated configuration.',
+  },
   { name: 'require', message: 'Use ES modules.' },
 ];
 
-export default tseslint.config(
-  {
-    ignores: [
-      'node_modules/',
-      'dist/',
-      '.wrangler/',
-      'worker-configuration.d.ts',
-      'public/verification-page.js',
-    ],
-  },
+export default defineConfig(
+  globalIgnores([
+    'dist/',
+    '.wrangler/',
+    'todo/',
+    'worker-configuration.d.ts',
+    'public/verification-page.js',
+  ]),
   js.configs.recommended,
-  ...tseslint.configs.recommendedTypeChecked,
+  tseslint.configs.recommendedTypeChecked,
   {
     languageOptions: {
       parserOptions: {
@@ -35,7 +37,10 @@ export default tseslint.config(
     },
     rules: {
       '@typescript-eslint/no-non-null-assertion': 'error',
-      '@typescript-eslint/no-floating-promises': ['error', { ignoreVoid: false }],
+      '@typescript-eslint/no-floating-promises': [
+        'error',
+        { ignoreVoid: false },
+      ],
       '@typescript-eslint/consistent-type-imports': 'error',
       '@typescript-eslint/switch-exhaustiveness-check': [
         'error',

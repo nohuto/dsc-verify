@@ -3,7 +3,8 @@ import { parseSeconds } from './canonical-encoding';
 type SignatureRejection = 'malformed' | 'stale' | 'invalid';
 
 type SignatureResult =
-  { readonly ok: true } | { readonly ok: false; readonly reason: SignatureRejection };
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: SignatureRejection };
 
 function decodeHex(text: string): Uint8Array {
   const bytes = new Uint8Array(text.length / 2);

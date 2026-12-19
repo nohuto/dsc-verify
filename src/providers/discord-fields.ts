@@ -5,11 +5,17 @@ export function record(value: unknown): value is Record<string, unknown> {
 }
 
 export function id(value: unknown): value is string {
-  return typeof value === 'string' && /^[1-9][0-9]{0,19}$/.test(value) && BigInt(value) <= MAX_ID;
+  return (
+    typeof value === 'string' &&
+    /^[1-9][0-9]{0,19}$/.test(value) &&
+    BigInt(value) <= MAX_ID
+  );
 }
 
 export function bits(value: unknown): bigint | null {
-  return typeof value === 'string' && /^[0-9]+$/.test(value) ? BigInt(value) : null;
+  return typeof value === 'string' && /^[0-9]+$/.test(value)
+    ? BigInt(value)
+    : null;
 }
 
 export function timestamp(value: unknown): number | null {

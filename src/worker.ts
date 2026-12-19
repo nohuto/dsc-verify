@@ -21,7 +21,10 @@ import { handleDiscordInteraction } from './interactions/interaction-endpoint';
 
 export { VerificationCoordinator } from './coordinator/verification-coordinator';
 
-type RouteHandler = (request: Request, context: JourneyContext) => Promise<Response>;
+type RouteHandler = (
+  request: Request,
+  context: JourneyContext,
+) => Promise<Response>;
 type RouteMethods = Readonly<Record<string, RouteHandler>>;
 
 const API_ROUTES: Readonly<Record<string, RouteMethods>> = {
@@ -49,14 +52,22 @@ async function createContext(
   return {
     config,
     signingKey,
-    coordinator: env.VERIFICATION.get(env.VERIFICATION.idFromName(config.guildId)),
+    coordinator: env.VERIFICATION.get(
+      env.VERIFICATION.idFromName(config.guildId),
+    ),
     execution,
   };
 }
 
-async function route(request: Request, env: Env, execution: ExecutionContext): Promise<Response> {
+async function route(
+  request: Request,
+  env: Env,
+  execution: ExecutionContext,
+): Promise<Response> {
   const { pathname } = new URL(request.url);
-  const result = readConfig(env as unknown as Readonly<Record<string, unknown>>);
+  const result = readConfig(
+    env as unknown as Readonly<Record<string, unknown>>,
+  );
 
   if (pathname === ROUTES.health) {
     return jsonResponse({
@@ -66,18 +77,24 @@ async function route(request: Request, env: Env, execution: ExecutionContext): P
   }
   if (!result.ok) {
     console.error(
-      JSON.stringify({ event: 'configuration_invalid', detail: result.invalid.join(',') }),
+      JSON.stringify({
+        event: 'configuration_invalid',
+        detail: result.invalid.join(','),
+      }),
     );
     return unavailableResponse();
   }
 
-  if (pathname === ROUTES.source) return externalRedirectResponse(result.config.sourceUrl);
-  if (pathname === ROUTES.support) return externalRedirectResponse(result.config.supportUrl);
+  if (pathname === ROUTES.source)
+    return externalRedirectResponse(result.config.sourceUrl);
+  if (pathname === ROUTES.support)
+    return externalRedirectResponse(result.config.supportUrl);
 
   const methods = API_ROUTES[pathname];
   if (methods === undefined) return notFoundResponse();
   const handler = methods[request.method];
-  if (handler === undefined) return methodNotAllowedResponse(Object.keys(methods));
+  if (handler === undefined)
+    return methodNotAllowedResponse(Object.keys(methods));
 
   const context = await createContext(result.config, env, execution);
   return context === null ? unavailableResponse() : handler(request, context);

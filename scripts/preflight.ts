@@ -7,8 +7,15 @@ import {
   getGuild,
   getGuildMember,
 } from '../src/providers/discord-rest.ts';
-import type { ChannelSummary, RestContext, RestOutcome } from '../src/providers/discord-rest.ts';
-import { evaluatePreflight, hasPreflightErrors } from '../src/coordinator/guild-preflight.ts';
+import type {
+  ChannelSummary,
+  RestContext,
+  RestOutcome,
+} from '../src/providers/discord-rest.ts';
+import {
+  evaluatePreflight,
+  hasPreflightErrors,
+} from '../src/coordinator/guild-preflight.ts';
 
 function fail(message: string): never {
   console.error(message);
@@ -28,7 +35,10 @@ async function readChannel(
 ): Promise<ChannelSummary | null> {
   const outcome = await getChannel(context, channelId);
   // 403 = bot cant view the channel, report it as a finding instead of failing
-  if (outcome.kind === 'not_found' || (outcome.kind === 'forbidden' && outcome.status === 403)) {
+  if (
+    outcome.kind === 'not_found' ||
+    (outcome.kind === 'forbidden' && outcome.status === 403)
+  ) {
     console.log(`note ${label} lookup returned ${outcome.kind}`);
     return null;
   }
@@ -42,7 +52,10 @@ const { config } = result;
 const context: RestContext = { botToken: config.discordBotToken };
 
 const botUserId = unwrap('GET /users/@me', await getCurrentUserId(context));
-const guild = unwrap('GET /guilds/{id}', await getGuild(context, config.guildId));
+const guild = unwrap(
+  'GET /guilds/{id}',
+  await getGuild(context, config.guildId),
+);
 const botMember = unwrap(
   'GET /guilds/{id}/members/{bot}',
   await getGuildMember(context, config.guildId, botUserId),
@@ -52,7 +65,11 @@ const verificationChannel = await readChannel(
   context,
   config.verificationChannelId,
 );
-const logChannel = await readChannel('log_channel', context, config.logChannelId);
+const logChannel = await readChannel(
+  'log_channel',
+  context,
+  config.logChannelId,
+);
 
 const findings = evaluatePreflight(config, {
   botUserId,
@@ -65,6 +82,10 @@ const findings = evaluatePreflight(config, {
 });
 
 for (const { severity, code } of findings) console.log(`${severity} ${code}`);
-const errorCount = findings.filter((finding) => finding.severity === 'error').length;
-console.log(`preflight: ${errorCount} error(s), ${findings.length - errorCount} warning(s)`);
+const errorCount = findings.filter(
+  (finding) => finding.severity === 'error',
+).length;
+console.log(
+  `preflight: ${errorCount} error(s), ${findings.length - errorCount} warning(s)`,
+);
 process.exitCode = hasPreflightErrors(findings) ? 1 : 0;

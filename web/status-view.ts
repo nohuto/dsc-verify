@@ -61,7 +61,8 @@ const VIEWS: Record<VerificationState, View> = {
   verified: {
     phase: 'final',
     heading: 'You are verified',
-    message: 'Your role is added, you can close this page and go back to Discord.',
+    message:
+      'Your role is added, you can close this page and go back to Discord.',
     guidance: '',
   },
   blocked: {
@@ -98,7 +99,8 @@ export type Fetched = {
   readonly body: unknown;
 };
 
-export type Reply = { readonly status: StatusResponse } | { readonly problem: Problem };
+export type Reply =
+  { readonly status: StatusResponse } | { readonly problem: Problem };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -143,7 +145,8 @@ export function parseReply(fetched: Fetched | undefined): Reply {
   if (status) return { status };
   const fields = isRecord(fetched.body) ? fetched.body : {};
   const code = oneOf(PUBLIC_CODES, fields['code']);
-  const restart = code === 'restart_required' || fetched.http === 401 || fetched.http === 410;
+  const restart =
+    code === 'restart_required' || fetched.http === 401 || fetched.http === 410;
   const fallback = restart ? SESSION_LOST : GENERIC_ERROR;
   if (!code) return { problem: { message: fallback, restart } };
   const retryAfterSeconds = seconds(fields['retryAfterSeconds']);
@@ -162,14 +165,18 @@ export function parseAuthorizeUrl(body: unknown): string | undefined {
   if (!raw) return undefined;
   try {
     const url = new URL(raw);
-    return url.origin + url.pathname === DISCORD_AUTHORIZE_URL ? url.href : undefined;
+    return url.origin + url.pathname === DISCORD_AUTHORIZE_URL
+      ? url.href
+      : undefined;
   } catch {
     return undefined;
   }
 }
 
 export function readCapability(hash: string): string | undefined {
-  return new URLSearchParams(hash.slice(1)).get(ENTRY_FRAGMENT_KEY) ?? undefined;
+  return (
+    new URLSearchParams(hash.slice(1)).get(ENTRY_FRAGMENT_KEY) ?? undefined
+  );
 }
 
 export function pollDelay(tries: number): number {
@@ -183,9 +190,14 @@ function formatWait(wait: number): string {
 }
 
 export function withWait(message: string, wait = 0): string {
-  return wait > 0 ? `${message} Please wait ${formatWait(wait)} before trying again.` : message;
+  return wait > 0
+    ? `${message} Please wait ${formatWait(wait)} before trying again.`
+    : message;
 }
 
 export function describe(status: StatusResponse): View {
-  return { ...VIEWS[status.state], message: withWait(status.message, status.retryAfterSeconds) };
+  return {
+    ...VIEWS[status.state],
+    message: withWait(status.message, status.retryAfterSeconds),
+  };
 }

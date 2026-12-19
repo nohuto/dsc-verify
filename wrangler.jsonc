@@ -9,12 +9,23 @@
   "assets": {
     "directory": "./public",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/api/*", "/oauth/*", "/discord/*", "/health", "/source", "/support"],
+    "run_worker_first": [
+      "/api/*",
+      "/oauth/*",
+      "/discord/*",
+      "/health",
+      "/source",
+      "/support",
+    ],
   },
   "durable_objects": {
-    "bindings": [{ "name": "VERIFICATION", "class_name": "VerificationCoordinator" }],
+    "bindings": [
+      { "name": "VERIFICATION", "class_name": "VerificationCoordinator" },
+    ],
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["VerificationCoordinator"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["VerificationCoordinator"] },
+  ],
   "observability": {
     "enabled": true,
     "logs": { "enabled": true, "invocation_logs": false },

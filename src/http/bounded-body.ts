@@ -6,11 +6,19 @@ type BodyResult =
   | { readonly ok: true; readonly bytes: Uint8Array }
   | { readonly ok: false; readonly reason: 'too_large' | 'unreadable' };
 
-type JsonResult = { readonly ok: true; readonly value: unknown } | { readonly ok: false };
+type JsonResult =
+  { readonly ok: true; readonly value: unknown } | { readonly ok: false };
 
-export async function readBoundedBody(request: Request, maxBytes: number): Promise<BodyResult> {
+export async function readBoundedBody(
+  request: Request,
+  maxBytes: number,
+): Promise<BodyResult> {
   const length = request.headers.get('Content-Length')?.trim();
-  if (length !== undefined && !/[^0-9]/.test(length) && Number(length) > maxBytes) {
+  if (
+    length !== undefined &&
+    !/[^0-9]/.test(length) &&
+    Number(length) > maxBytes
+  ) {
     await request.body?.cancel().catch(() => undefined);
     return { ok: false, reason: 'too_large' };
   }

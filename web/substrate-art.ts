@@ -34,7 +34,8 @@ function substrate(
   const free = w * h - (right - left) * (bottom - top);
   if (free <= 0) return () => 1;
   const grid = new Float32Array(w * h).fill(EMPTY);
-  for (let y = top; y < bottom; y++) grid.fill(BLOCKED, y * w + left, y * w + right);
+  for (let y = top; y < bottom; y++)
+    grid.fill(BLOCKED, y * w + left, y * w + right);
   const at = (k: number): number => grid[k] ?? BLOCKED;
 
   const sideOf =
@@ -101,7 +102,10 @@ function substrate(
     for (const c of cracks) active[c.side]++;
     const ahead = (side: Side): boolean => {
       const other = side === 0 ? 1 : 0;
-      return active[other] > 0 && cracked[side].length - cracked[other].length > target * 0.03;
+      return (
+        active[other] > 0 &&
+        cracked[side].length - cracked[other].length > target * 0.03
+      );
     };
     ctx.beginPath();
     for (let i = cracks.length; i--;) {

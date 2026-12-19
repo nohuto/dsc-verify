@@ -1,5 +1,8 @@
 import { CSRF_HEADER, ROUTES } from '../shared/browser-contract';
-import type { StatusResponse, TurnstileChallenge } from '../shared/browser-contract';
+import type {
+  StatusResponse,
+  TurnstileChallenge,
+} from '../shared/browser-contract';
 import {
   describe,
   parseAuthorizeUrl,
@@ -11,7 +14,8 @@ import {
 import type { Fetched, Phase, Problem, Reply, View } from './status-view';
 import { mountArt } from './substrate-art';
 
-const TURNSTILE_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+const TURNSTILE_URL =
+  'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 // above the 8 second server upstream timeout, a slow provider must not look offline
 const REQUEST_TIMEOUT_MS = 20_000;
 
@@ -100,7 +104,11 @@ function exclusive(task: () => Promise<void>): void {
   task()
     .catch(() => {
       paint(
-        { heading: 'Something went wrong', message: 'Please try again.', guidance: '' },
+        {
+          heading: 'Something went wrong',
+          message: 'Please try again.',
+          guidance: '',
+        },
         checkAgain,
       );
     })
@@ -110,7 +118,10 @@ function exclusive(task: () => Promise<void>): void {
     });
 }
 
-async function call(path: string, payload?: object): Promise<Fetched | undefined> {
+async function call(
+  path: string,
+  payload?: object,
+): Promise<Fetched | undefined> {
   const headers: Record<string, string> = { accept: 'application/json' };
   if (payload) headers['content-type'] = 'application/json';
   if (payload && csrf) headers[CSRF_HEADER] = csrf;
@@ -180,7 +191,8 @@ function show(next: StatusResponse): void {
       }
       paint(view);
       widgetBox.hidden = false;
-      const delay = widgetId === undefined ? wait : Math.max(wait, pollDelay(tries++));
+      const delay =
+        widgetId === undefined ? wait : Math.max(wait, pollDelay(tries++));
       timer = window.setTimeout(() => {
         paint(describe(settled));
         if (widgetId !== undefined) window.turnstile?.reset(widgetId);
@@ -210,9 +222,15 @@ function showProblem(problem: Problem): void {
   const wait = (problem.retryAfterSeconds ?? 0) * 1_000;
   holdUntil = Date.now() + wait;
   const text = withWait(problem.message, problem.retryAfterSeconds);
-  paint({ heading: 'Something went wrong', message: text, guidance: '' }, checkAgain);
+  paint(
+    { heading: 'Something went wrong', message: text, guidance: '' },
+    checkAgain,
+  );
   if (wait > 0)
-    timer = window.setTimeout(() => showProblem({ ...problem, retryAfterSeconds: 0 }), wait);
+    timer = window.setTimeout(
+      () => showProblem({ ...problem, retryAfterSeconds: 0 }),
+      wait,
+    );
 }
 
 function apply(reply: Reply): void {
@@ -251,7 +269,11 @@ function startOAuth(): void {
       return;
     }
     paint(
-      { heading: 'Opening Discord', message: 'Taking you to Discord to sign in.', guidance: '' },
+      {
+        heading: 'Opening Discord',
+        message: 'Taking you to Discord to sign in.',
+        guidance: '',
+      },
       undefined,
       true,
     );
@@ -263,12 +285,20 @@ function submit(token: string): void {
   exclusive(async () => {
     window.clearTimeout(timer);
     paint(
-      { heading: 'Checking your result', message: 'This takes a few seconds.', guidance: '' },
+      {
+        heading: 'Checking your result',
+        message: 'This takes a few seconds.',
+        guidance: '',
+      },
       undefined,
       true,
     );
     // a lost reply may hide a queued grant, the session read tells, a second submit would not
-    apply(parseReply((await call(ROUTES.verify, { token })) ?? (await call(ROUTES.session))));
+    apply(
+      parseReply(
+        (await call(ROUTES.verify, { token })) ?? (await call(ROUTES.session)),
+      ),
+    );
   });
 }
 
@@ -355,6 +385,7 @@ const art = document.querySelector<HTMLElement>('.art');
 const main = document.querySelector('main');
 if (art && main) {
   const start = (): void => mountArt(art, main);
-  if (typeof requestIdleCallback === 'function') requestIdleCallback(start, { timeout: 2000 });
+  if (typeof requestIdleCallback === 'function')
+    requestIdleCallback(start, { timeout: 2000 });
   else window.setTimeout(start, 200);
 }

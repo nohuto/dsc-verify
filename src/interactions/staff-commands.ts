@@ -16,9 +16,12 @@ import { deferredEphemeralReply, ephemeralReply } from './interaction-replies';
 
 const NOT_ALLOWED = "You aren't allowed to do that.";
 const ALREADY_HANDLED = 'That request was already handled.';
-const CHECK_UNAVAILABLE = "Discord didn't answer the permission check, try again in a moment.";
-const COMMAND_FAILED = 'Something went wrong, check /verification status before trying again.';
-const MEMBER_AND_REASON = 'This needs a member and a reason of up to 500 characters.';
+const CHECK_UNAVAILABLE =
+  "Discord didn't answer the permission check, try again in a moment.";
+const COMMAND_FAILED =
+  'Something went wrong, check /verification status before trying again.';
+const MEMBER_AND_REASON =
+  'This needs a member and a reason of up to 500 characters.';
 
 type StaffRequest = {
   readonly interaction: CommandInteraction;
@@ -29,16 +32,26 @@ type StaffRequest = {
 
 function readReason(interaction: CommandInteraction): string | null {
   const reason = interaction.options.get('reason')?.trim();
-  if (reason === undefined || reason === '' || reason.length > MAX_REASON_LENGTH) return null;
+  if (
+    reason === undefined ||
+    reason === '' ||
+    reason.length > MAX_REASON_LENGTH
+  )
+    return null;
   return reason;
 }
 
 function readTarget(interaction: CommandInteraction): ResolvedTarget | null {
   const targetId = interaction.options.get('member');
-  return targetId === undefined ? null : (interaction.targets.get(targetId) ?? null);
+  return targetId === undefined
+    ? null
+    : (interaction.targets.get(targetId) ?? null);
 }
 
-function actionFor(subcommand: string | null, hasTarget: boolean): StaffAction | null {
+function actionFor(
+  subcommand: string | null,
+  hasTarget: boolean,
+): StaffAction | null {
   switch (subcommand) {
     case 'panel':
     case 'approve':
@@ -96,9 +109,14 @@ export function handleStaffCommand(
 }
 
 // staff always get an answer
-async function finishStaffCommand(request: StaffRequest, context: JourneyContext): Promise<void> {
+async function finishStaffCommand(
+  request: StaffRequest,
+  context: JourneyContext,
+): Promise<void> {
   const content = await authorizeAndRun(request, context).catch(() => {
-    console.error(JSON.stringify({ event: 'staff_command_failed', detail: request.action }));
+    console.error(
+      JSON.stringify({ event: 'staff_command_failed', detail: request.action }),
+    );
     return COMMAND_FAILED;
   });
   // the deferral already made the reply private, an edit cant change that
@@ -108,13 +126,21 @@ async function finishStaffCommand(request: StaffRequest, context: JourneyContext
     payload: { content },
   });
   if (edited === 'failed') {
-    console.error(JSON.stringify({ event: 'staff_reply_failed', detail: request.action }));
+    console.error(
+      JSON.stringify({ event: 'staff_reply_failed', detail: request.action }),
+    );
   }
 }
 
-async function authorizeAndRun(request: StaffRequest, context: JourneyContext): Promise<string> {
+async function authorizeAndRun(
+  request: StaffRequest,
+  context: JourneyContext,
+): Promise<string> {
   const { config } = context;
-  const guild = await readGuildAuthority({ botToken: config.discordBotToken }, config.guildId);
+  const guild = await readGuildAuthority(
+    { botToken: config.discordBotToken },
+    config.guildId,
+  );
   if (guild.kind !== 'ok') return CHECK_UNAVAILABLE;
   const guildActor = (userId: string, member: InteractionMember): StaffActor =>
     guildStaffActor(guild.value, userId, member.roleIds);
@@ -124,7 +150,9 @@ async function authorizeAndRun(request: StaffRequest, context: JourneyContext): 
     case 'panel':
       return runPanel(request, context);
     case 'status_configuration':
-      return describeConfiguration(await context.coordinator.readConfigurationStatus());
+      return describeConfiguration(
+        await context.coordinator.readConfigurationStatus(),
+      );
     case 'status_member':
       return runMemberStatus(request, context);
     case 'approve':
@@ -145,7 +173,10 @@ async function authorizeAndRun(request: StaffRequest, context: JourneyContext): 
   }
 }
 
-async function runPanel(request: StaffRequest, context: JourneyContext): Promise<string> {
+async function runPanel(
+  request: StaffRequest,
+  context: JourneyContext,
+): Promise<string> {
   const channelId = request.interaction.options.get('channel');
   if (channelId !== context.config.verificationChannelId) {
     return 'Post the panel in the configured verification channel.';
@@ -154,7 +185,9 @@ async function runPanel(request: StaffRequest, context: JourneyContext): Promise
     operationId: request.interaction.id,
     channelId,
   });
-  return result.kind === 'queued' ? 'The panel shows up in a few seconds.' : ALREADY_HANDLED;
+  return result.kind === 'queued'
+    ? 'The panel shows up in a few seconds.'
+    : ALREADY_HANDLED;
 }
 
 function describeRoleWork(status: MemberStatus): string {
@@ -171,7 +204,10 @@ function describeRoleWork(status: MemberStatus): string {
   }
 }
 
-async function runMemberStatus(request: StaffRequest, context: JourneyContext): Promise<string> {
+async function runMemberStatus(
+  request: StaffRequest,
+  context: JourneyContext,
+): Promise<string> {
   const { target } = request;
   if (target === null) return 'A member is required.';
   const status = await context.coordinator.readMemberStatus(target.userId);
@@ -187,7 +223,9 @@ async function runMemberStatus(request: StaffRequest, context: JourneyContext): 
 function describeConfiguration(status: ConfigurationStatus): string {
   return [
     `Automatic admission: ${status.paused ? 'paused' : 'running'}`,
-    ...(status.pauseReason === null ? [] : [`Pause reason: ${status.pauseReason}`]),
+    ...(status.pauseReason === null
+      ? []
+      : [`Pause reason: ${status.pauseReason}`]),
     `Queued jobs: ${String(status.queuedJobs)}`,
     `Unresolved jobs: ${String(status.unresolvedJobs)}`,
     `Unresolved log events: ${String(status.unresolvedLogEvents)}`,
@@ -195,7 +233,10 @@ function describeConfiguration(status: ConfigurationStatus): string {
   ].join('\n');
 }
 
-async function runApprove(request: StaffRequest, context: JourneyContext): Promise<string> {
+async function runApprove(
+  request: StaffRequest,
+  context: JourneyContext,
+): Promise<string> {
   const { interaction, target } = request;
   const reason = readReason(interaction);
   if (target === null || reason === null) return MEMBER_AND_REASON;
@@ -212,9 +253,11 @@ async function runApprove(request: StaffRequest, context: JourneyContext): Promi
   if (decision.outcome === 'already_admitted') {
     // pending reset still shows the role, and would remove it unless this approval supersedes it
     const status = await context.coordinator.readMemberStatus(target.userId);
-    if (status.desiredRole !== 'absent') return 'That member already has access.';
+    if (status.desiredRole !== 'absent')
+      return 'That member already has access.';
   }
-  if (decision.outcome === 'blocked') return `That member is blocked (\`${decision.reason}\`).`;
+  if (decision.outcome === 'blocked')
+    return `That member is blocked (\`${decision.reason}\`).`;
 
   const result = await context.coordinator.approveMember({
     operationId: interaction.id,
@@ -223,10 +266,15 @@ async function runApprove(request: StaffRequest, context: JourneyContext): Promi
     actorId: request.actor.userId,
     reason,
   });
-  return result.kind === 'queued' ? 'Approved, the role is being added.' : ALREADY_HANDLED;
+  return result.kind === 'queued'
+    ? 'Approved, the role is being added.'
+    : ALREADY_HANDLED;
 }
 
-async function runReset(request: StaffRequest, context: JourneyContext): Promise<string> {
+async function runReset(
+  request: StaffRequest,
+  context: JourneyContext,
+): Promise<string> {
   const { interaction, target } = request;
   const reason = readReason(interaction);
   if (target === null || reason === null) return MEMBER_AND_REASON;
@@ -248,7 +296,10 @@ async function runReset(request: StaffRequest, context: JourneyContext): Promise
   }
 }
 
-async function runPause(request: StaffRequest, context: JourneyContext): Promise<string> {
+async function runPause(
+  request: StaffRequest,
+  context: JourneyContext,
+): Promise<string> {
   const reason = readReason(request.interaction);
   if (reason === null) return 'This needs a reason of up to 500 characters.';
   const result = await context.coordinator.pauseVerification({
@@ -256,7 +307,9 @@ async function runPause(request: StaffRequest, context: JourneyContext): Promise
     actorId: request.actor.userId,
     reason,
   });
-  return result.kind === 'queued' ? 'Automatic admission is paused.' : ALREADY_HANDLED;
+  return result.kind === 'queued'
+    ? 'Automatic admission is paused.'
+    : ALREADY_HANDLED;
 }
 
 function describeResume(result: ResumeResult): string {
@@ -274,9 +327,13 @@ function describeResume(result: ResumeResult): string {
   }
 }
 
-async function runDeleteData(request: StaffRequest, context: JourneyContext): Promise<string> {
+async function runDeleteData(
+  request: StaffRequest,
+  context: JourneyContext,
+): Promise<string> {
   const { interaction, target } = request;
-  if (target === null || readReason(interaction) === null) return MEMBER_AND_REASON;
+  if (target === null || readReason(interaction) === null)
+    return MEMBER_AND_REASON;
 
   // reason is required as a deliberate step but never stored, it could reidentify the subject
   const result = await context.coordinator.eraseMember({

@@ -59,7 +59,9 @@ export type AdmissionInput = {
 };
 
 export function accountCreatedAtMs(userId: string): number {
-  return Number((BigInt(userId) >> SNOWFLAKE_TIMESTAMP_SHIFT) + DISCORD_EPOCH_MS);
+  return Number(
+    (BigInt(userId) >> SNOWFLAKE_TIMESTAMP_SHIFT) + DISCORD_EPOCH_MS,
+  );
 }
 
 export function accountEligibleAtMs(userId: string): number {
@@ -70,16 +72,21 @@ export function decideAdmission(input: AdmissionInput): AdmissionDecision {
   const { member, nowMs, binding, mode } = input;
 
   if (binding !== undefined) {
-    if (member.joinedAtMs !== binding.joinedAtMs) return blocked('join_changed');
-    if (binding.generation !== binding.currentGeneration) return blocked('generation_changed');
+    if (member.joinedAtMs !== binding.joinedAtMs)
+      return blocked('join_changed');
+    if (binding.generation !== binding.currentGeneration)
+      return blocked('generation_changed');
     if (nowMs >= binding.deadlineMs) return blocked('expired');
   }
 
-  if (member.roleIds.includes(input.accessRoleId)) return { outcome: 'already_admitted' };
+  if (member.roleIds.includes(input.accessRoleId))
+    return { outcome: 'already_admitted' };
   if (member.isBot) return blocked('bot_account');
-  if ((member.flags & MEMBER_FLAG_IS_GUEST) !== 0) return blocked('guest_member');
+  if ((member.flags & MEMBER_FLAG_IS_GUEST) !== 0)
+    return blocked('guest_member');
   if (member.pending) return blocked('pending_screening');
-  if (member.timeoutUntilMs !== null && member.timeoutUntilMs > nowMs) return blocked('timed_out');
+  if (member.timeoutUntilMs !== null && member.timeoutUntilMs > nowMs)
+    return blocked('timed_out');
   if (member.roleIds.some((roleId) => input.punitiveRoleIds.includes(roleId))) {
     return blocked('punitive_role');
   }
@@ -91,7 +98,9 @@ export function decideAdmission(input: AdmissionInput): AdmissionDecision {
   if (input.paused) return blocked('paused');
 
   const eligibleAtMs = accountEligibleAtMs(member.userId);
-  return nowMs >= eligibleAtMs ? { outcome: 'admit' } : { outcome: 'too_young', eligibleAtMs };
+  return nowMs >= eligibleAtMs
+    ? { outcome: 'admit' }
+    : { outcome: 'too_young', eligibleAtMs };
 }
 
 function blocked(reason: AdmissionBlockReason): AdmissionDecision {
@@ -100,6 +109,7 @@ function blocked(reason: AdmissionBlockReason): AdmissionDecision {
 
 function isQuarantined(flags: number): boolean {
   const quarantineMask =
-    MEMBER_FLAG_AUTOMOD_QUARANTINED_USERNAME | MEMBER_FLAG_AUTOMOD_QUARANTINED_GUILD_TAG;
+    MEMBER_FLAG_AUTOMOD_QUARANTINED_USERNAME |
+    MEMBER_FLAG_AUTOMOD_QUARANTINED_GUILD_TAG;
   return (flags & quarantineMask) !== 0;
 }

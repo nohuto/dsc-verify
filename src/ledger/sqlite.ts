@@ -18,10 +18,18 @@ export function selectAll<T extends Record<string, SqlStorageValue>>(
   return store.sql.exec<T>(query, ...bindings).toArray();
 }
 
-export function execute(store: Store, query: string, ...bindings: Binding[]): void {
+export function execute(
+  store: Store,
+  query: string,
+  ...bindings: Binding[]
+): void {
   store.sql.exec(query, ...bindings).toArray();
 }
 
-export function updatedRows(store: Store, query: string, ...bindings: Binding[]): number {
+export function updatedRows(
+  store: Store,
+  query: string,
+  ...bindings: Binding[]
+): number {
   return store.sql.exec(query, ...bindings).toArray().length;
 }

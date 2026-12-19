@@ -19,7 +19,11 @@ function readSetting(name: string, pattern: RegExp, invalid: string[]): string {
 
 async function applyCommands(): Promise<number> {
   const invalid: string[] = [];
-  const applicationId = readSetting('DISCORD_APPLICATION_ID', SNOWFLAKE_PATTERN, invalid);
+  const applicationId = readSetting(
+    'DISCORD_APPLICATION_ID',
+    SNOWFLAKE_PATTERN,
+    invalid,
+  );
   const guildId = readSetting('DISCORD_GUILD_ID', SNOWFLAKE_PATTERN, invalid);
   const botToken = readSetting('DISCORD_BOT_TOKEN', BOT_TOKEN_PATTERN, invalid);
   if (invalid.length > 0) {

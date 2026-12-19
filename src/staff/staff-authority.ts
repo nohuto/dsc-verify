@@ -26,7 +26,10 @@ export type StaffActor = {
 
 type StaffAuthorization =
   | { readonly allowed: true }
-  | { readonly allowed: false; readonly reason: 'forbidden' | 'protected_target' };
+  | {
+      readonly allowed: false;
+      readonly reason: 'forbidden' | 'protected_target';
+    };
 
 type StaffAuthorizationInput = {
   readonly action: StaffAction;
@@ -41,15 +44,23 @@ export function hasManagementAuthority(actor: StaffActor): boolean {
   return actor.isOwner || (actor.permissions & managementBits) !== 0n;
 }
 
-function hasStaffRole(actor: StaffActor, staffRoleIds: readonly string[]): boolean {
+function hasStaffRole(
+  actor: StaffActor,
+  staffRoleIds: readonly string[],
+): boolean {
   return actor.roleIds.some((roleId) => staffRoleIds.includes(roleId));
 }
 
-export function authorizeStaffAction(input: StaffAuthorizationInput): StaffAuthorization {
+export function authorizeStaffAction(
+  input: StaffAuthorizationInput,
+): StaffAuthorization {
   const { action, actor, staffRoleIds, target } = input;
   const isManagement = hasManagementAuthority(actor);
 
-  if (!isManagement && !(STAFF_ROLE_ACTIONS.has(action) && hasStaffRole(actor, staffRoleIds))) {
+  if (
+    !isManagement &&
+    !(STAFF_ROLE_ACTIONS.has(action) && hasStaffRole(actor, staffRoleIds))
+  ) {
     return { allowed: false, reason: 'forbidden' };
   }
 

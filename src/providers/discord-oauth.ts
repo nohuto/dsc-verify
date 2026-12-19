@@ -1,7 +1,11 @@
 import { DISCORD_AUTHORIZE_URL } from '../../shared/browser-contract';
 import { isCanonicalKeyEncoding } from '../crypto/canonical-encoding';
 import { id, record } from './discord-fields';
-import { DISCORD_API_BASE, UPSTREAM_TIMEOUT_MS, USER_AGENT } from './discord-rest';
+import {
+  DISCORD_API_BASE,
+  UPSTREAM_TIMEOUT_MS,
+  USER_AGENT,
+} from './discord-rest';
 
 export const DISCORD_ISSUER = 'https://discord.com';
 export const OAUTH_SCOPE = 'identify';
@@ -53,14 +57,19 @@ export function parseCallback(url: URL): CallbackParams {
     if (params.getAll(key).length > 1) return { kind: 'invalid' };
   }
   const state = params.get('state');
-  if (state === null || !isCanonicalKeyEncoding(state)) return { kind: 'invalid' };
+  if (state === null || !isCanonicalKeyEncoding(state))
+    return { kind: 'invalid' };
   const issuer = params.get('iss');
   if (issuer !== null && issuer !== DISCORD_ISSUER) return { kind: 'invalid' };
   const code = params.get('code');
   if (params.has('error')) {
     return code === null ? { kind: 'denied', state } : { kind: 'invalid' };
   }
-  if (issuer !== DISCORD_ISSUER || code === null || !/^[A-Za-z0-9._~-]{1,512}$/.test(code))
+  if (
+    issuer !== DISCORD_ISSUER ||
+    code === null ||
+    !/^[A-Za-z0-9._~-]{1,512}$/.test(code)
+  )
     return { kind: 'invalid' };
   return { kind: 'success', code, state };
 }
@@ -95,7 +104,10 @@ export async function exchangeCode(
     // 401 = discord refused the client credentials, every sign in fails until the secret is fixed
     if (response.status === 401) {
       console.error(
-        JSON.stringify({ event: 'configuration_invalid', detail: 'DISCORD_CLIENT_SECRET' }),
+        JSON.stringify({
+          event: 'configuration_invalid',
+          detail: 'DISCORD_CLIENT_SECRET',
+        }),
       );
     }
     if (response.status !== 200) return { kind: 'rejected' };
@@ -116,11 +128,16 @@ export async function exchangeCode(
   }
 }
 
-export async function fetchIdentity(accessToken: string): Promise<IdentityOutcome> {
+export async function fetchIdentity(
+  accessToken: string,
+): Promise<IdentityOutcome> {
   try {
     const response = await fetch(`${DISCORD_API_BASE}/users/@me`, {
       method: 'GET',
-      headers: { Authorization: `Bearer ${accessToken}`, 'User-Agent': USER_AGENT },
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'User-Agent': USER_AGENT,
+      },
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       redirect: 'manual',
     });
@@ -146,7 +163,10 @@ export async function revokeToken(
         'Content-Type': 'application/x-www-form-urlencoded',
         'User-Agent': USER_AGENT,
       },
-      body: new URLSearchParams({ token: accessToken, token_type_hint: 'access_token' }).toString(),
+      body: new URLSearchParams({
+        token: accessToken,
+        token_type_hint: 'access_token',
+      }).toString(),
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       redirect: 'manual',
     });

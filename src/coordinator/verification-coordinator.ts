@@ -27,8 +27,16 @@ import {
   recordAuthorizationDenied,
 } from '../ledger/session-ledger';
 import type { Store } from '../ledger/sqlite';
-import { readConfigurationStatus, readMemberStatus } from '../ledger/status-views';
-import { getChannel, getCurrentUserId, getGuild, getGuildMember } from '../providers/discord-rest';
+import {
+  readConfigurationStatus,
+  readMemberStatus,
+} from '../ledger/status-views';
+import {
+  getChannel,
+  getCurrentUserId,
+  getGuild,
+  getGuildMember,
+} from '../providers/discord-rest';
 import type { ChannelSummary } from '../providers/discord-rest';
 import { evaluatePreflight } from './guild-preflight';
 import type { PreflightSnapshot } from './guild-preflight';
@@ -65,14 +73,20 @@ const JOB_RUNNERS = {
   log_delete: runLogDeleteJob,
   log_sweep: runLogSweepJob,
   panel: runPanelJob,
-} satisfies Record<JobRow['kind'], (context: JobContext, job: JobRow) => Promise<JobRunResult>>;
+} satisfies Record<
+  JobRow['kind'],
+  (context: JobContext, job: JobRow) => Promise<JobRunResult>
+>;
 
 function logSafeEvent(event: string, detail: string): void {
   console.error(JSON.stringify({ event, detail }));
 }
 
 // each RPC takes the input of its ledger function, the object supplies the time
-type RpcInput<F extends (store: Store, input: never) => unknown> = Omit<Parameters<F>[1], 'nowMs'>;
+type RpcInput<F extends (store: Store, input: never) => unknown> = Omit<
+  Parameters<F>[1],
+  'nowMs'
+>;
 
 export class VerificationCoordinator extends DurableObject<Env> {
   private readonly store: Store;
@@ -94,7 +108,8 @@ export class VerificationCoordinator extends DurableObject<Env> {
   exchangeEntry(input: RpcInput<typeof exchangeEntry>) {
     const nowMs = Date.now();
     const result = exchangeEntry(this.store, { ...input, nowMs });
-    if (result.kind !== 'created' && result.kind !== 'reused') return { ...result, status: null };
+    if (result.kind !== 'created' && result.kind !== 'reused')
+      return { ...result, status: null };
     const digest =
       result.kind === 'reused' && input.existingBrowserDigest !== null
         ? input.existingBrowserDigest
@@ -119,7 +134,10 @@ export class VerificationCoordinator extends DurableObject<Env> {
   }
 
   recordAuthorizationDenied(input: RpcInput<typeof recordAuthorizationDenied>) {
-    return recordAuthorizationDenied(this.store, { ...input, nowMs: Date.now() });
+    return recordAuthorizationDenied(this.store, {
+      ...input,
+      nowMs: Date.now(),
+    });
   }
 
   claimSubmission(input: RpcInput<typeof claimSubmission>) {
@@ -131,7 +149,10 @@ export class VerificationCoordinator extends DurableObject<Env> {
     const result = finalizeChallenge(this.store, { ...input, nowMs });
     if (result.kind !== 'queued') return result;
     this.armWork(nowMs);
-    return { ...result, status: readAttemptStatus(this.store, input.browserDigest, nowMs) };
+    return {
+      ...result,
+      status: readAttemptStatus(this.store, input.browserDigest, nowMs),
+    };
   }
 
   approveMember(input: RpcInput<typeof requestStaffGrant>) {
@@ -191,7 +212,8 @@ export class VerificationCoordinator extends DurableObject<Env> {
     if (codes.length > 0) return { kind: 'preflight_failed', codes };
 
     // pause accepted during preflight is newer than this resume
-    if (readSettings(this.store).pause_revision !== revision) return { kind: 'superseded' };
+    if (readSettings(this.store).pause_revision !== revision)
+      return { kind: 'superseded' };
     const nowMs = Date.now();
     const result = setPaused(this.store, {
       operationId: input.operationId,
@@ -201,7 +223,9 @@ export class VerificationCoordinator extends DurableObject<Env> {
       nowMs,
     });
     this.armWork(nowMs);
-    return result.kind === 'duplicate' ? { kind: 'duplicate' } : { kind: 'resumed' };
+    return result.kind === 'duplicate'
+      ? { kind: 'duplicate' }
+      : { kind: 'resumed' };
   }
 
   readMemberStatus(userId: string) {
@@ -219,19 +243,21 @@ export class VerificationCoordinator extends DurableObject<Env> {
     const botUser = await getCurrentUserId(rest);
     if (botUser.kind !== 'ok') return null;
     // parallel, the deferred reply has to arrive within the waitUntil limit
-    const [guild, botMember, verificationChannel, logChannel] = await Promise.all([
-      getGuild(rest, config.guildId),
-      getGuildMember(rest, config.guildId, botUser.value),
-      getChannel(rest, config.verificationChannelId),
-      getChannel(rest, config.logChannelId),
-    ]);
+    const [guild, botMember, verificationChannel, logChannel] =
+      await Promise.all([
+        getGuild(rest, config.guildId),
+        getGuildMember(rest, config.guildId, botUser.value),
+        getChannel(rest, config.verificationChannelId),
+        getChannel(rest, config.logChannelId),
+      ]);
     if (guild.kind !== 'ok' || botMember.kind !== 'ok') return null;
     // 404 or 403 = missing or hidden channel, any other failure leaves the check unanswered
     const channels = [verificationChannel, logChannel].map(
       (outcome): ChannelSummary | null | undefined => {
         if (outcome.kind === 'ok') return outcome.value;
         const refused =
-          outcome.kind === 'not_found' || (outcome.kind === 'forbidden' && outcome.status === 403);
+          outcome.kind === 'not_found' ||
+          (outcome.kind === 'forbidden' && outcome.status === 403);
         return refused ? null : undefined;
       },
     );
@@ -250,7 +276,9 @@ export class VerificationCoordinator extends DurableObject<Env> {
   }
 
   private jobContext(): JobContext | null {
-    const result = readConfig(this.env as unknown as Readonly<Record<string, unknown>>);
+    const result = readConfig(
+      this.env as unknown as Readonly<Record<string, unknown>>,
+    );
     if (!result.ok) {
       logSafeEvent('configuration_invalid', result.invalid.join(','));
       return null;
@@ -283,7 +311,9 @@ export class VerificationCoordinator extends DurableObject<Env> {
     const settings = readSettings(this.store);
     const jobsDueAt = nextDueAt(this.store);
     const blockedJobsDueAt =
-      jobsDueAt === null ? null : Math.max(jobsDueAt, settings.discord_blocked_until);
+      jobsDueAt === null
+        ? null
+        : Math.max(jobsDueAt, settings.discord_blocked_until);
     const candidates = [blockedJobsDueAt, settings.next_cleanup_at].filter(
       (time): time is number => time !== null,
     );
@@ -321,7 +351,10 @@ export class VerificationCoordinator extends DurableObject<Env> {
     }
   }
 
-  private async runJob(context: JobContext, job: JobRow): Promise<JobRunResult> {
+  private async runJob(
+    context: JobContext,
+    job: JobRow,
+  ): Promise<JobRunResult> {
     try {
       return await JOB_RUNNERS[job.kind](context, job);
     } catch {
@@ -337,6 +370,9 @@ export class VerificationCoordinator extends DurableObject<Env> {
 
     const retainedData = runCleanup(this.store, nowMs, CLEANUP_BATCH_SIZE);
     if (retainedData) requestLogSweep(this.store, nowMs);
-    setNextCleanupAt(this.store, retainedData ? nowMs + CLEANUP_INTERVAL_MS : null);
+    setNextCleanupAt(
+      this.store,
+      retainedData ? nowMs + CLEANUP_INTERVAL_MS : null,
+    );
   }
 }

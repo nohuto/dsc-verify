@@ -4,7 +4,11 @@ const RETRY_BASE_MS = 2_000;
 const RETRY_CAP_MS = 5 * 60 * 1000;
 
 export const RECONCILE_FIRST_DELAY_MS = 5_000;
-export const RECONCILE_DELAYS_MS: readonly number[] = [RECONCILE_FIRST_DELAY_MS, 30_000, 120_000];
+export const RECONCILE_DELAYS_MS: readonly number[] = [
+  RECONCILE_FIRST_DELAY_MS,
+  30_000,
+  120_000,
+];
 
 export const LOG_NONCE_WINDOW_MS = 2 * 60 * 1000;
 
@@ -19,6 +23,9 @@ export const FAILED_RUN_RETRY_MS = 60 * 1000;
 
 // half fixed, half jittered
 export function retryDelayMs(attempts: number, randomUnit: number): number {
-  const ceiling = Math.min(RETRY_CAP_MS, RETRY_BASE_MS * 2 ** Math.min(attempts, 16));
+  const ceiling = Math.min(
+    RETRY_CAP_MS,
+    RETRY_BASE_MS * 2 ** Math.min(attempts, 16),
+  );
   return Math.ceil(ceiling / 2 + (ceiling / 2) * randomUnit);
 }

@@ -8,7 +8,8 @@ export const UPSTREAM_TIMEOUT_MS = 8000;
 
 export const DISCORD_ERROR_UNKNOWN_ROLE = 10011;
 
-export const USER_AGENT = 'DiscordBot (https://github.com/nohuto/dsc-verify, 0.1.0)';
+export const USER_AGENT =
+  'DiscordBot (https://github.com/nohuto/dsc-verify, 0.1.0)';
 
 export type RestFailure =
   | { readonly kind: 'not_found'; readonly code: number | null }
@@ -23,9 +24,13 @@ export type RestFailure =
   | { readonly kind: 'uncertain' }
   | { readonly kind: 'malformed' };
 
-export type RestOutcome<T> = { readonly kind: 'ok'; readonly value: T } | RestFailure;
+export type RestOutcome<T> =
+  { readonly kind: 'ok'; readonly value: T } | RestFailure;
 
-export type RestContext = { readonly botToken: string; readonly timeoutMs?: number };
+export type RestContext = {
+  readonly botToken: string;
+  readonly timeoutMs?: number;
+};
 
 export type RoleSummary = {
   readonly id: string;
@@ -54,7 +59,10 @@ export type ChannelSummary = {
   readonly overwrites: readonly ChannelOverwrite[];
 };
 
-type UserProfile = { readonly username: string; readonly avatar: string | null };
+type UserProfile = {
+  readonly username: string;
+  readonly avatar: string | null;
+};
 
 export type ChannelMessage = {
   readonly id: string;
@@ -98,17 +106,26 @@ async function discardBody(response: Response): Promise<void> {
   await response.body?.cancel().catch(() => undefined);
 }
 
-async function restFailure(response: Response, mutation: boolean): Promise<RestFailure> {
-  if (response.status !== 404 && response.status !== 429) await discardBody(response);
+async function restFailure(
+  response: Response,
+  mutation: boolean,
+): Promise<RestFailure> {
+  if (response.status !== 404 && response.status !== 429)
+    await discardBody(response);
   if (response.status >= 300 && response.status < 400)
-    return mutation ? { kind: 'rejected', status: response.status } : { kind: 'unavailable' };
-  if (response.status >= 500) return { kind: mutation ? 'uncertain' : 'unavailable' };
+    return mutation
+      ? { kind: 'rejected', status: response.status }
+      : { kind: 'unavailable' };
+  if (response.status >= 500)
+    return { kind: mutation ? 'uncertain' : 'unavailable' };
   if (response.status === 401 || response.status === 403)
     return { kind: 'forbidden', status: response.status };
   if (response.status === 404) {
     const body = await json(response);
     const code =
-      record(body) && typeof body['code'] === 'number' && Number.isSafeInteger(body['code'])
+      record(body) &&
+      typeof body['code'] === 'number' &&
+      Number.isSafeInteger(body['code'])
         ? body['code']
         : null;
     return { kind: 'not_found', code };
@@ -122,7 +139,9 @@ async function restFailure(response: Response, mutation: boolean): Promise<RestF
       body['retry_after'] >= 0
         ? milliseconds(body['retry_after'])
         : null;
-    const headerRetry = milliseconds(headerNumber(response.headers.get('Retry-After')));
+    const headerRetry = milliseconds(
+      headerNumber(response.headers.get('Retry-After')),
+    );
     const isJson = body !== undefined;
     const scope = !isJson
       ? 'edge'
@@ -158,7 +177,8 @@ async function botRequest<T>(
       'User-Agent': USER_AGENT,
     });
     if (body !== undefined) headers.set('Content-Type', 'application/json');
-    if (auditReason !== undefined) headers.set('X-Audit-Log-Reason', auditReason);
+    if (auditReason !== undefined)
+      headers.set('X-Audit-Log-Reason', auditReason);
     const response = await fetch(`${DISCORD_API_BASE}${path}`, {
       method,
       headers,
@@ -169,7 +189,8 @@ async function botRequest<T>(
     if (!response.ok) return await restFailure(response, mutation);
     if (noContent !== undefined) {
       await discardBody(response);
-      if (response.status !== 200 && response.status !== 204) return { kind: 'malformed' };
+      if (response.status !== 200 && response.status !== 204)
+        return { kind: 'malformed' };
       return { kind: 'ok', value: noContent.value };
     }
     const value = decode(await json(response));
@@ -205,7 +226,12 @@ export function getGuildMember(
 export function changeMemberRole(
   context: RestContext,
   method: 'PUT' | 'DELETE',
-  options: { guildId: string; userId: string; roleId: string; auditReason: string },
+  options: {
+    guildId: string;
+    userId: string;
+    roleId: string;
+    auditReason: string;
+  },
 ): Promise<RestOutcome<null>> {
   return botRequest(
     context,
@@ -228,7 +254,11 @@ export function getGuild(
     const roles = decodeRoles(value['roles']);
     return roles === null
       ? null
-      : { ownerId: value['owner_id'], requiresMfa: value['mfa_level'] === 1, roles };
+      : {
+          ownerId: value['owner_id'],
+          requiresMfa: value['mfa_level'] === 1,
+          roles,
+        };
   });
 }
 
@@ -273,7 +303,11 @@ function decodeChannel(value: unknown): ChannelSummary | null {
     const entries = value['permission_overwrites'];
     if (!Array.isArray(entries)) return null;
     for (const entry of entries) {
-      if (!record(entry) || !id(entry['id']) || (entry['type'] !== 0 && entry['type'] !== 1))
+      if (
+        !record(entry) ||
+        !id(entry['id']) ||
+        (entry['type'] !== 0 && entry['type'] !== 1)
+      )
         return null;
       const allow = bits(entry['allow']);
       const deny = bits(entry['deny']);
@@ -288,10 +322,17 @@ export function getChannel(
   context: RestContext,
   channelId: string,
 ): Promise<RestOutcome<ChannelSummary>> {
-  return botRequest(context, `/channels/${pathId(channelId)}`, 'GET', decodeChannel);
+  return botRequest(
+    context,
+    `/channels/${pathId(channelId)}`,
+    'GET',
+    decodeChannel,
+  );
 }
 
-export function getCurrentUserId(context: RestContext): Promise<RestOutcome<string>> {
+export function getCurrentUserId(
+  context: RestContext,
+): Promise<RestOutcome<string>> {
   return botRequest(context, '/users/@me', 'GET', (value) =>
     record(value) && id(value['id']) ? value['id'] : null,
   );
@@ -302,13 +343,24 @@ function decodeUser(value: unknown): UserProfile | null {
   if (!record(value)) return null;
   const username = value['username'];
   const avatar = value['avatar'] ?? null;
-  if (typeof username !== 'string' || username.length < 1 || username.length > 32) return null;
-  if (avatar !== null && (typeof avatar !== 'string' || !/^(a_)?[0-9a-f]{32}$/.test(avatar)))
+  if (
+    typeof username !== 'string' ||
+    username.length < 1 ||
+    username.length > 32
+  )
+    return null;
+  if (
+    avatar !== null &&
+    (typeof avatar !== 'string' || !/^(a_)?[0-9a-f]{32}$/.test(avatar))
+  )
     return null;
   return { username, avatar };
 }
 
-export function getUser(context: RestContext, userId: string): Promise<RestOutcome<UserProfile>> {
+export function getUser(
+  context: RestContext,
+  userId: string,
+): Promise<RestOutcome<UserProfile>> {
   return botRequest(context, `/users/${pathId(userId)}`, 'GET', decodeUser);
 }
 
@@ -317,14 +369,20 @@ function messageBody(payload: DiscordMessagePayload): Record<string, unknown> {
   return {
     ...(payload.content === undefined ? {} : { content: payload.content }),
     ...(payload.embeds === undefined ? {} : { embeds: payload.embeds }),
-    ...(payload.components === undefined ? {} : { components: payload.components }),
+    ...(payload.components === undefined
+      ? {}
+      : { components: payload.components }),
     allowed_mentions: { parse: [] },
   };
 }
 
 export function createMessage(
   context: RestContext,
-  options: { channelId: string; nonce?: string; payload: DiscordMessagePayload },
+  options: {
+    channelId: string;
+    nonce?: string;
+    payload: DiscordMessagePayload;
+  },
 ): Promise<RestOutcome<{ readonly messageId: string }>> {
   if (options.nonce !== undefined && options.nonce.length > 25)
     throw new Error('Discord nonce exceeds 25 characters');
@@ -337,14 +395,19 @@ export function createMessage(
     context,
     `/channels/${pathId(options.channelId)}/messages`,
     'POST',
-    (value) => (record(value) && id(value['id']) ? { messageId: value['id'] } : null),
+    (value) =>
+      record(value) && id(value['id']) ? { messageId: value['id'] } : null,
     JSON.stringify(body),
   );
 }
 
 export function editMessage(
   context: RestContext,
-  options: { channelId: string; messageId: string; payload: DiscordMessagePayload },
+  options: {
+    channelId: string;
+    messageId: string;
+    payload: DiscordMessagePayload;
+  },
 ): Promise<RestOutcome<null>> {
   return botRequest(
     context,
@@ -390,7 +453,11 @@ export function listChannelMessages(
   context: RestContext,
   options: { channelId: string; after: string; limit: number },
 ): Promise<RestOutcome<readonly ChannelMessage[]>> {
-  if (!Number.isInteger(options.limit) || options.limit < 1 || options.limit > 100)
+  if (
+    !Number.isInteger(options.limit) ||
+    options.limit < 1 ||
+    options.limit > 100
+  )
     throw new Error('Invalid Discord message limit');
   // after=0 starts at the oldest message of the channel
   const after = options.after === '0' ? '0' : pathId(options.after);
@@ -427,7 +494,10 @@ export async function editOriginalInteractionResponse(options: {
       `${DISCORD_API_BASE}/webhooks/${pathId(options.applicationId)}/${encodeURIComponent(options.interactionToken)}/messages/@original`,
       {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', 'User-Agent': USER_AGENT },
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': USER_AGENT,
+        },
         body: JSON.stringify(messageBody(options.payload)),
         signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
         redirect: 'manual',

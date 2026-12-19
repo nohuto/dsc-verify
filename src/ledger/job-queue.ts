@@ -116,7 +116,8 @@ export function claimDueJob(store: Store, nowMs: number): JobRow | null {
     if (job === undefined) return null;
 
     const leaseId = crypto.randomUUID();
-    const mutationState = job.mutation_state === 'in_flight' ? 'uncertain' : job.mutation_state;
+    const mutationState =
+      job.mutation_state === 'in_flight' ? 'uncertain' : job.mutation_state;
     execute(
       store,
       `UPDATE jobs
@@ -150,14 +151,27 @@ export function markMutation(
   return updated > 0;
 }
 
-export function bindRemovalJoin(store: Store, job: JobRow, joinedAtMs: number): void {
-  execute(store, 'UPDATE jobs SET joined_at = ? WHERE id = ?', joinedAtMs, job.id);
+export function bindRemovalJoin(
+  store: Store,
+  job: JobRow,
+  joinedAtMs: number,
+): void {
+  execute(
+    store,
+    'UPDATE jobs SET joined_at = ? WHERE id = ?',
+    joinedAtMs,
+    job.id,
+  );
 }
 
 export function rescheduleJob(
   store: Store,
   job: JobRow,
-  input: { readonly nextRunAt: number; readonly countAttempt: boolean; readonly nowMs: number },
+  input: {
+    readonly nextRunAt: number;
+    readonly countAttempt: boolean;
+    readonly nowMs: number;
+  },
 ): void {
   execute(
     store,

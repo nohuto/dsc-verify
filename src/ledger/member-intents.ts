@@ -13,7 +13,10 @@ type MemberRow = {
   challenge_failures: string;
 };
 
-export function selectMember(store: Store, userId: string): MemberRow | undefined {
+export function selectMember(
+  store: Store,
+  userId: string,
+): MemberRow | undefined {
   return selectOne<MemberRow>(
     store,
     `SELECT user_id, generation, role_revision, desired_role, challenge_failures
@@ -22,7 +25,11 @@ export function selectMember(store: Store, userId: string): MemberRow | undefine
   );
 }
 
-export function ensureMember(store: Store, userId: string, nowMs: number): MemberRow {
+export function ensureMember(
+  store: Store,
+  userId: string,
+  nowMs: number,
+): MemberRow {
   execute(
     store,
     'INSERT INTO members (user_id, updated_at) VALUES (?, ?) ON CONFLICT (user_id) DO NOTHING',
@@ -59,7 +66,10 @@ export type RoleIntent = {
   readonly desired: 'present' | 'absent' | null;
 };
 
-export function readRoleIntent(store: Store, userId: string): RoleIntent | null {
+export function readRoleIntent(
+  store: Store,
+  userId: string,
+): RoleIntent | null {
   const member = selectMember(store, userId);
   if (member === undefined) return null;
   const desired = member.desired_role;
@@ -82,8 +92,15 @@ export function recentFailureTimes(member: MemberRow, nowMs: number): number[] {
   );
 }
 
-export function failureLockoutMs(failures: readonly number[], nowMs: number): number | null {
+export function failureLockoutMs(
+  failures: readonly number[],
+  nowMs: number,
+): number | null {
   const oldest = failures[0];
-  if (oldest === undefined || failures.length < MAX_CHALLENGE_FAILURES_PER_WINDOW) return null;
+  if (
+    oldest === undefined ||
+    failures.length < MAX_CHALLENGE_FAILURES_PER_WINDOW
+  )
+    return null;
   return oldest + CHALLENGE_FAILURE_WINDOW_MS - nowMs;
 }

@@ -1,7 +1,9 @@
 import type { MemberSnapshot } from '../admission/admission-rules';
 import { bits, id, record, timestamp } from './discord-fields';
 
-export type InteractionMember = MemberSnapshot & { readonly permissions: bigint };
+export type InteractionMember = MemberSnapshot & {
+  readonly permissions: bigint;
+};
 
 export type ResolvedTarget = {
   readonly userId: string;
@@ -57,14 +59,21 @@ function memberFields(
   }
   if ('pending' in value && typeof value['pending'] !== 'boolean') return null;
   let timeoutUntilMs: number | null = null;
-  if ('communication_disabled_until' in value && value['communication_disabled_until'] !== null) {
+  if (
+    'communication_disabled_until' in value &&
+    value['communication_disabled_until'] !== null
+  ) {
     timeoutUntilMs = timestamp(value['communication_disabled_until']);
     if (timeoutUntilMs === null) return null;
   }
   let flags = 0;
   if ('flags' in value) {
     const supplied = value['flags'];
-    if (typeof supplied !== 'number' || !Number.isSafeInteger(supplied) || supplied < 0)
+    if (
+      typeof supplied !== 'number' ||
+      !Number.isSafeInteger(supplied) ||
+      supplied < 0
+    )
       return null;
     flags = supplied;
   }
@@ -92,15 +101,22 @@ function interactionMember(
   if (!record(value) || identity === null) return null;
   const snapshot = memberFields(value, identity);
   const permissions = bits(value['permissions']);
-  return snapshot === null || permissions === null ? null : { ...snapshot, permissions };
+  return snapshot === null || permissions === null
+    ? null
+    : { ...snapshot, permissions };
 }
 
-export function optionalId(value: Record<string, unknown>, key: string): string | null | false {
+export function optionalId(
+  value: Record<string, unknown>,
+  key: string,
+): string | null | false {
   if (!(key in value) || value[key] === null) return null;
   return id(value[key]) ? value[key] : false;
 }
 
-function decodeTargets(value: unknown): ReadonlyMap<string, ResolvedTarget> | null {
+function decodeTargets(
+  value: unknown,
+): ReadonlyMap<string, ResolvedTarget> | null {
   const targets = new Map<string, ResolvedTarget>();
   if (value === undefined) return targets;
   if (!record(value)) return null;
@@ -138,14 +154,22 @@ function decodeOptions(
   let subcommand: string | null = null;
   const first: unknown = value[0];
   if (record(first) && first['type'] === 1) {
-    if (value.length !== 1 || typeof first['name'] !== 'string' || first['name'].length === 0)
+    if (
+      value.length !== 1 ||
+      typeof first['name'] !== 'string' ||
+      first['name'].length === 0
+    )
       return null;
     subcommand = first['name'];
     if ('options' in first && !Array.isArray(first['options'])) return null;
     entries = Array.isArray(first['options']) ? first['options'] : [];
   }
   for (const entry of entries) {
-    if (!record(entry) || typeof entry['name'] !== 'string' || entry['name'].length === 0)
+    if (
+      !record(entry) ||
+      typeof entry['name'] !== 'string' ||
+      entry['name'].length === 0
+    )
       return null;
     const name = entry['name'];
     const optionValue = entry['value'];
@@ -159,16 +183,20 @@ function decodeOptions(
 }
 
 export function decodeInteraction(value: unknown): Interaction | null {
-  if (!record(value) || !id(value['id']) || !id(value['application_id'])) return null;
+  if (!record(value) || !id(value['id']) || !id(value['application_id']))
+    return null;
   const type = value['type'];
   if (typeof type !== 'number' || !Number.isSafeInteger(type)) return null;
   if (type === 1) return { type: 'ping' };
   if (type !== 2 && type !== 3) return { type: 'unsupported' };
-  if (typeof value['token'] !== 'string' || value['token'].length === 0) return null;
+  if (typeof value['token'] !== 'string' || value['token'].length === 0)
+    return null;
   const guildId = optionalId(value, 'guild_id');
-  if (guildId === false || optionalId(value, 'channel_id') === false) return null;
+  if (guildId === false || optionalId(value, 'channel_id') === false)
+    return null;
   const context: unknown = 'context' in value ? value['context'] : null;
-  if (context !== null && context !== 0 && context !== 1 && context !== 2) return null;
+  if (context !== null && context !== 0 && context !== 1 && context !== 2)
+    return null;
   let guildInstallOwner: string | null = null;
   if ('authorizing_integration_owners' in value) {
     const owners = value['authorizing_integration_owners'];
@@ -181,7 +209,10 @@ export function decodeInteraction(value: unknown): Interaction | null {
   let member: InteractionMember | null = null;
   if ('member' in value) {
     const rawMember = value['member'];
-    member = interactionMember(rawMember, record(rawMember) ? user(rawMember['user']) : null);
+    member = interactionMember(
+      rawMember,
+      record(rawMember) ? user(rawMember['user']) : null,
+    );
     if (member === null) return null;
   }
   const base: InteractionBase = {
@@ -200,7 +231,8 @@ export function decodeInteraction(value: unknown): Interaction | null {
       ? { ...base, type: 'component', customId: data['custom_id'] }
       : null;
   }
-  if (typeof data['name'] !== 'string' || data['name'].length === 0) return null;
+  if (typeof data['name'] !== 'string' || data['name'].length === 0)
+    return null;
   const decodedOptions = decodeOptions(data['options']);
   const targets = decodeTargets(data['resolved']);
   if (decodedOptions === null || targets === null) return null;

@@ -73,7 +73,13 @@ export function pauseForFault(store: Store, code: string, nowMs: number): void {
     );
     insertAuditEvent(
       store,
-      { kind: 'operator_fault', subjectId: null, actorId: null, outcome: code, reason: null },
+      {
+        kind: 'operator_fault',
+        subjectId: null,
+        actorId: null,
+        outcome: code,
+        reason: null,
+      },
       nowMs,
     );
   });
@@ -81,7 +87,11 @@ export function pauseForFault(store: Store, code: string, nowMs: number): void {
 
 export function requestPanel(
   store: Store,
-  input: { readonly operationId: string; readonly channelId: string; readonly nowMs: number },
+  input: {
+    readonly operationId: string;
+    readonly channelId: string;
+    readonly nowMs: number;
+  },
 ): StaffCommandResult {
   const inserted = insertJob(store, {
     operationKey: `panel:${input.operationId}`,
@@ -93,7 +103,11 @@ export function requestPanel(
   return inserted ? { kind: 'queued' } : { kind: 'duplicate' };
 }
 
-export function recordPanel(store: Store, channelId: string, messageId: string): void {
+export function recordPanel(
+  store: Store,
+  channelId: string,
+  messageId: string,
+): void {
   execute(
     store,
     'UPDATE settings SET panel_channel_id = ?, panel_message_id = ? WHERE id = 1',
@@ -103,14 +117,21 @@ export function recordPanel(store: Store, channelId: string, messageId: string):
 }
 
 export function setDiscordBlockedUntil(store: Store, untilMs: number): void {
-  execute(store, 'UPDATE settings SET discord_blocked_until = ? WHERE id = 1', untilMs);
+  execute(
+    store,
+    'UPDATE settings SET discord_blocked_until = ? WHERE id = 1',
+    untilMs,
+  );
 }
 
 export function setSweepCursor(store: Store, cursor: string | null): void {
   execute(store, 'UPDATE settings SET sweep_cursor = ? WHERE id = 1', cursor);
 }
 
-export function ensureCleanupScheduled(store: Store, nextCleanupAt: number): void {
+export function ensureCleanupScheduled(
+  store: Store,
+  nextCleanupAt: number,
+): void {
   execute(
     store,
     'UPDATE settings SET next_cleanup_at = ? WHERE id = 1 AND next_cleanup_at IS NULL',
@@ -118,6 +139,13 @@ export function ensureCleanupScheduled(store: Store, nextCleanupAt: number): voi
   );
 }
 
-export function setNextCleanupAt(store: Store, nextCleanupAt: number | null): void {
-  execute(store, 'UPDATE settings SET next_cleanup_at = ? WHERE id = 1', nextCleanupAt);
+export function setNextCleanupAt(
+  store: Store,
+  nextCleanupAt: number | null,
+): void {
+  execute(
+    store,
+    'UPDATE settings SET next_cleanup_at = ? WHERE id = 1',
+    nextCleanupAt,
+  );
 }
