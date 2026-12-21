@@ -51,6 +51,7 @@ import {
   runPanelJob,
 } from './log-jobs';
 import {
+  CLEANUP_BACKLOG_DELAY_MS,
   CLEANUP_BATCH_SIZE,
   CLEANUP_INTERVAL_MS,
   FAILED_RUN_RETRY_MS,
@@ -371,11 +372,13 @@ export class VerificationCoordinator extends DurableObject<Env> {
     const { next_cleanup_at: cleanupAt } = readSettings(this.store);
     if (cleanupAt === null || cleanupAt > nowMs) return;
 
-    const retainedData = runCleanup(this.store, nowMs, CLEANUP_BATCH_SIZE);
-    if (retainedData) requestLogSweep(this.store, nowMs);
-    setNextCleanupAt(
+    const { retainedData, hasBacklog } = runCleanup(
       this.store,
-      retainedData ? nowMs + CLEANUP_INTERVAL_MS : null,
+      nowMs,
+      CLEANUP_BATCH_SIZE,
     );
+    if (retainedData) requestLogSweep(this.store, nowMs);
+    const delay = hasBacklog ? CLEANUP_BACKLOG_DELAY_MS : CLEANUP_INTERVAL_MS;
+    setNextCleanupAt(this.store, retainedData ? nowMs + delay : null);
   }
 }

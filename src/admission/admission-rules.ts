@@ -79,8 +79,9 @@ export function decideAdmission(input: AdmissionInput): AdmissionDecision {
     if (nowMs >= binding.deadlineMs) return blocked('expired');
   }
 
-  if (member.roleIds.includes(input.accessRoleId))
-    return { outcome: 'already_admitted' };
+  // approval can keep a role that a pending reset would remove, restrictions still come first
+  const hasAccess = member.roleIds.includes(input.accessRoleId);
+  if (hasAccess && mode === 'automatic') return { outcome: 'already_admitted' };
   if (member.isBot) return blocked('bot_account');
   if ((member.flags & MEMBER_FLAG_IS_GUEST) !== 0)
     return blocked('guest_member');
@@ -93,7 +94,8 @@ export function decideAdmission(input: AdmissionInput): AdmissionDecision {
   if (isQuarantined(member.flags)) return blocked('quarantined');
 
   // staff approval bypasses account age and the challenge only, every restriction above still holds
-  if (mode === 'staff_override') return { outcome: 'admit' };
+  if (mode === 'staff_override')
+    return { outcome: hasAccess ? 'already_admitted' : 'admit' };
 
   if (input.paused) return blocked('paused');
 

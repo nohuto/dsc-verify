@@ -100,16 +100,15 @@ function eraseAuditEvent(
     enqueueErasureSearch(store, event.id, nowMs);
 }
 
-// rows are only removed once no valid work can reference them, returns whether any data is still
-// retained
+// rows are only removed once no valid work can reference them
 export function runCleanup(
   store: Store,
   nowMs: number,
   batchSize: number,
-): boolean {
+): { readonly retainedData: boolean; readonly hasBacklog: boolean } {
   return store.transactionSync(() => {
     // one scan of the open jobs
-    execute(
+    const sessions = updatedRows(
       store,
       `DELETE FROM sessions
        WHERE id IN (
@@ -120,7 +119,7 @@ export function runCleanup(
              WHERE session_id IS NOT NULL AND state IN ('queued', 'running')
            )
          LIMIT ?
-       )`,
+       ) RETURNING id`,
       nowMs,
       batchSize,
     );
@@ -130,13 +129,13 @@ export function runCleanup(
        WHERE expires_at <= ? AND state IN ('awaiting_oauth', 'awaiting_challenge', 'validating')`,
       nowMs,
     );
-    execute(
+    const jobs = updatedRows(
       store,
       `DELETE FROM jobs
        WHERE id IN (
          SELECT id FROM jobs
          WHERE state IN ('done', 'cancelled') AND updated_at <= ? LIMIT ?
-       )`,
+       ) RETURNING id`,
       nowMs - TERMINAL_JOB_RETENTION_MS,
       batchSize,
     );
@@ -200,6 +199,9 @@ export function runCleanup(
            OR EXISTS (SELECT 1 FROM members)
            OR EXISTS (SELECT 1 FROM jobs WHERE kind != 'log_sweep') AS retained`,
     );
-    return retained?.retained === 1;
+    return {
+      retainedData: retained?.retained === 1,
+      hasBacklog: Math.max(sessions, jobs, expired.length) >= batchSize,
+    };
   });
 }

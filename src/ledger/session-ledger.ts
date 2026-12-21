@@ -146,9 +146,9 @@ export function exchangeEntry(
       `SELECT ${SESSION_COLUMNS} FROM sessions WHERE entry_digest = ?`,
       input.entryDigest,
     );
-    if (session === undefined || !isSessionLive(session, input.nowMs))
-      return { kind: 'invalid' };
+    if (session === undefined) return { kind: 'invalid' };
 
+    // reopened link shows how the verification ended
     if (input.existingBrowserDigest !== null) {
       const existing = selectOne<{ id: string }>(
         store,
@@ -158,6 +158,7 @@ export function exchangeEntry(
       );
       if (existing !== undefined) return { kind: 'reused' };
     }
+    if (!isSessionLive(session, input.nowMs)) return { kind: 'invalid' };
 
     if (session.browser_attempts >= MAX_BROWSER_ATTEMPTS_PER_SESSION)
       return { kind: 'exhausted' };

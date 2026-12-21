@@ -177,15 +177,17 @@ function botChannelPermissions(
   });
 }
 
-function everyoneCanView(
+// no roles = what @everyone sees
+function canView(
   config: PreflightConfig,
   snapshot: PreflightSnapshot,
   channel: PreflightChannel,
+  roleIds: readonly string[],
 ): boolean {
   const permissions = computeChannelPermissions({
     guildId: config.guildId,
     userId: '',
-    roleIds: [],
+    roleIds,
     roles: snapshot.roles,
     channel,
   });
@@ -303,7 +305,7 @@ function checkVerificationChannel(
   if (!hasAllPermissions(permissions, VERIFICATION_CHANNEL_PERMISSIONS)) {
     findings.push(error('verification_channel_bot_permissions'));
   }
-  if (!everyoneCanView(config, snapshot, channel)) {
+  if (!canView(config, snapshot, channel, [])) {
     findings.push(warning('verification_channel_hidden'));
   }
   return findings;
@@ -323,7 +325,10 @@ function checkLogChannel(
   if (!hasAllPermissions(permissions, LOG_CHANNEL_PERMISSIONS)) {
     findings.push(error('log_channel_bot_permissions'));
   }
-  if (everyoneCanView(config, snapshot, channel))
+  if (
+    canView(config, snapshot, channel, []) ||
+    canView(config, snapshot, channel, [config.memberRoleId])
+  )
     findings.push(error('log_channel_public'));
   return findings;
 }

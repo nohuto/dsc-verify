@@ -62,6 +62,16 @@ export function scheduleReconcile(
     nextRunAt: input.firstRunAt,
     nowMs: input.nowMs,
   });
+  execute(
+    store,
+    `UPDATE jobs SET erase_on_finish = 1
+     WHERE operation_key = ? AND EXISTS (
+       SELECT 1 FROM jobs
+       WHERE user_id = ? AND erase_on_finish = 1 AND state IN ('queued', 'running')
+     )`,
+    key,
+    input.userId,
+  );
 }
 
 function restartOpenReconcile(
@@ -261,10 +271,24 @@ export function abandonGrant(
       );
     }
     if (job.user_id !== null) {
+      // unfinished reset that this grant replaced applies again
+      const resumedResets = updatedRows(
+        store,
+        `UPDATE jobs SET state = 'queued', role_revision = ?, next_run_at = ?, updated_at = ?
+         WHERE user_id = ? AND kind = 'remove' AND role_revision = ? - 1
+           AND (state = 'queued' OR result = 'superseded')
+         RETURNING id`,
+        job.role_revision,
+        nowMs,
+        nowMs,
+        job.user_id,
+        job.role_revision,
+      );
       execute(
         store,
-        `UPDATE members SET desired_role = NULL, updated_at = ?
+        `UPDATE members SET desired_role = ?, updated_at = ?
          WHERE user_id = ? AND role_revision = ? AND desired_role = 'present'`,
+        resumedResets > 0 ? 'absent' : null,
         nowMs,
         job.user_id,
         job.role_revision,

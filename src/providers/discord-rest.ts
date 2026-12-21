@@ -121,6 +121,12 @@ async function restFailure(
       : { kind: 'unavailable' };
   if (response.status >= 500)
     return { kind: mutation ? 'uncertain' : 'unavailable' };
+  // the API answers in JSON, a text 403 comes from the edge in front of it
+  if (
+    response.status === 403 &&
+    response.headers.get('Content-Type')?.startsWith('text/') === true
+  )
+    return { kind: 'unavailable' };
   if (response.status === 401 || response.status === 403)
     return { kind: 'forbidden', status: response.status };
   if (response.status === 404) {

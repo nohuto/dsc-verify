@@ -18,6 +18,7 @@ export const MAX_DELIVERY_ATTEMPTS = 6;
 export const JOBS_PER_ALARM_RUN = 5;
 
 export const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
+export const CLEANUP_BACKLOG_DELAY_MS = 60 * 1000;
 export const CLEANUP_BATCH_SIZE = 50;
 export const FAILED_RUN_RETRY_MS = 60 * 1000;
 

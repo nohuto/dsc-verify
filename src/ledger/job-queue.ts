@@ -217,12 +217,15 @@ export function finishJob(
   return true;
 }
 
-// identifiers an erasure kept alive for a pending removal go away with the last such job
+// identifiers an erasure kept alive for a pending removal go away with the last such job, any
+// session here is newer than the erasure and still needs them
 function finishErasure(store: Store, userId: string, jobId: string): void {
   execute(store, 'DELETE FROM jobs WHERE id = ?', jobId);
   const remaining = selectOne<{ id: string }>(
     store,
-    `SELECT id FROM jobs WHERE user_id = ? AND state IN ('queued', 'running') LIMIT 1`,
+    `SELECT id FROM jobs WHERE user_id = ? AND state IN ('queued', 'running')
+     UNION ALL SELECT id FROM sessions WHERE user_id = ? LIMIT 1`,
+    userId,
     userId,
   );
   if (remaining !== undefined) return;

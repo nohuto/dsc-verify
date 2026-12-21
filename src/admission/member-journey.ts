@@ -276,8 +276,13 @@ export async function handleOAuthStart(
   });
 
   switch (started.kind) {
+    // another tab may have finished the sign-in
     case 'invalid':
-      return restartResponse(410);
+      return statusResponse(
+        context,
+        browser,
+        await context.coordinator.readStatus(browser.digest),
+      );
     case 'exhausted':
       return errorResponse(429, {
         code: 'restart_required',
