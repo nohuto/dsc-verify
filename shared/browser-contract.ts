@@ -29,6 +29,9 @@ export const STATE_MESSAGES: Readonly<Record<VerificationState, string>> = {
   cancelled: `This verification was cancelled, ${RESTART_HINT}`,
 };
 
+export const OAUTH_FAILED_MESSAGE =
+  "Discord sign-in didn't finish, you can try again.";
+
 export const PUBLIC_CODES = [
   'wrong_account',
   'oauth_denied',
@@ -69,6 +72,7 @@ export type ErrorResponse = {
 
 export const CSRF_HEADER = 'x-verify-csrf';
 export const ENTRY_FRAGMENT_KEY = 'v';
+export const SIGN_IN_FAILED_FRAGMENT = '#sign-in-failed';
 export const DISCORD_AUTHORIZE_URL = 'https://discord.com/oauth2/authorize';
 
 export const ROUTES = {

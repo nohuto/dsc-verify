@@ -15,11 +15,19 @@ export type MemberStatus = {
   } | null;
 };
 
-export function readMemberStatus(store: Store, userId: string): MemberStatus {
+export function readMemberStatus(
+  store: Store,
+  userId: string,
+  nowMs: number,
+): MemberStatus {
   const member = selectMember(store, userId);
   const session = selectOne<{ state: string }>(
     store,
-    'SELECT state FROM sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT 1',
+    // cleanup can run up to an hour after a session expired
+    `SELECT CASE WHEN expires_at <= ? AND state IN ('awaiting_oauth', 'awaiting_challenge', 'validating')
+       THEN 'expired' ELSE state END AS state
+     FROM sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT 1`,
+    nowMs,
     userId,
   );
   const job = selectOne<{ kind: string; state: string; result: string | null }>(

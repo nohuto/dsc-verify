@@ -39,6 +39,7 @@ import {
 } from '../providers/discord-rest';
 import type { ChannelSummary } from '../providers/discord-rest';
 import { DiscordRateLimits } from '../providers/discord-rate-limits';
+import { logSafeEvent } from '../safe-log';
 import { evaluatePreflight } from './guild-preflight';
 import type { PreflightSnapshot } from './guild-preflight';
 import { deferWithBackoff } from './job-context';
@@ -79,10 +80,6 @@ const JOB_RUNNERS = {
   JobRow['kind'],
   (context: JobContext, job: JobRow) => Promise<JobRunResult>
 >;
-
-function logSafeEvent(event: string, detail: string): void {
-  console.error(JSON.stringify({ event, detail }));
-}
 
 // each RPC takes the input of its ledger function, the object supplies the time
 type RpcInput<F extends (store: Store, input: never) => unknown> = Omit<
@@ -233,7 +230,7 @@ export class VerificationCoordinator extends DurableObject<Env> {
   }
 
   readMemberStatus(userId: string) {
-    return readMemberStatus(this.store, userId);
+    return readMemberStatus(this.store, userId, Date.now());
   }
 
   readConfigurationStatus() {

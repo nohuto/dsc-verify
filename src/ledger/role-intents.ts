@@ -293,14 +293,6 @@ export function abandonGrant(
         job.user_id,
         job.role_revision,
       );
-      if (job.mutation_state === 'uncertain') {
-        scheduleReconcile(store, {
-          userId: job.user_id,
-          joinedAtMs: job.joined_at,
-          firstRunAt: nowMs + RECONCILE_FIRST_DELAY_MS,
-          nowMs,
-        });
-      }
       insertAuditEvent(
         store,
         {

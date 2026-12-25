@@ -1,4 +1,10 @@
-import { CSRF_HEADER, ROUTES } from '../shared/browser-contract';
+import {
+  CSRF_HEADER,
+  OAUTH_FAILED_MESSAGE,
+  ROUTES,
+  SIGN_IN_FAILED_FRAGMENT,
+  STATE_MESSAGES,
+} from '../shared/browser-contract';
 import type {
   StatusResponse,
   TurnstileChallenge,
@@ -72,6 +78,9 @@ let timer: number | undefined;
 let turnstileLoad: Promise<Turnstile> | undefined;
 let widgetId: string | undefined;
 
+// the server could not store this failure, the status alone looks like a first visit
+const signInFailed = location.hash === SIGN_IN_FAILED_FRAGMENT;
+
 const checkAgain: Action = { label: 'Check again', run: refresh };
 
 // rewriting identical text would make screen readers repeat the live region on every poll
@@ -87,8 +96,8 @@ function syncButton(): void {
 function paint(screen: Screen, next?: Action, progress = false): void {
   setText(heading, screen.heading);
   setText(message, screen.message);
-  setText(guidance, screen.guidance);
-  guidance.hidden = screen.guidance === '';
+  setText(guidance, screen.guidance ?? '');
+  guidance.hidden = !screen.guidance;
   spinner.hidden = !progress;
   const refocus = !next && document.activeElement === button;
   action = next;
@@ -105,11 +114,7 @@ function exclusive(task: () => Promise<void>): void {
   task()
     .catch(() => {
       paint(
-        {
-          heading: 'Something went wrong',
-          message: 'Please try again.',
-          guidance: '',
-        },
+        { heading: 'Something went wrong', message: 'Please try again.' },
         checkAgain,
       );
     })
@@ -154,7 +159,6 @@ function restart(problem: Problem): void {
   paint({
     heading: 'Start again from Discord',
     message: withWait(problem.message, problem.retryAfterSeconds),
-    guidance: '',
   });
 }
 
@@ -224,10 +228,7 @@ function showProblem(problem: Problem): void {
   const wait = (problem.retryAfterSeconds ?? 0) * 1_000;
   holdUntil = Date.now() + wait;
   const text = withWait(problem.message, problem.retryAfterSeconds);
-  paint(
-    { heading: 'Something went wrong', message: text, guidance: '' },
-    checkAgain,
-  );
+  paint({ heading: 'Something went wrong', message: text }, checkAgain);
   if (wait > 0)
     timer = window.setTimeout(
       () => showProblem({ ...problem, retryAfterSeconds: 0 }),
@@ -243,6 +244,8 @@ function apply(reply: Reply): void {
 function refresh(): void {
   exclusive(async () => {
     apply(parseReply(await call(ROUTES.session)));
+    if (signInFailed && status?.message === STATE_MESSAGES.awaiting_oauth)
+      setText(message, OAUTH_FAILED_MESSAGE);
   });
 }
 
@@ -255,7 +258,7 @@ function exchange(capability: string): void {
     else {
       const heading = fetched ? 'Something went wrong' : 'Connection problem';
       paint(
-        { heading, message: reply.problem.message, guidance: '' },
+        { heading, message: reply.problem.message },
         { label: 'Try again', run: () => exchange(capability) },
       );
     }
@@ -274,7 +277,6 @@ function startOAuth(): void {
       {
         heading: 'Opening Discord',
         message: 'Taking you to Discord to sign in.',
-        guidance: '',
       },
       undefined,
       true,
@@ -290,7 +292,6 @@ function submit(token: string): void {
       {
         heading: 'Checking your result',
         message: 'This takes a few seconds.',
-        guidance: '',
       },
       undefined,
       true,
@@ -335,7 +336,6 @@ function widgetFailed(): void {
       heading: 'Browser check',
       message:
         "The browser check couldn't load, turn off content blockers for this page and try again.",
-      guidance: '',
     },
     {
       label: 'Try again',
@@ -381,12 +381,9 @@ window.addEventListener('pageshow', (event) => {
 });
 
 const entry = readCapability(location.hash);
-if (entry === undefined) {
-  refresh();
-} else {
-  history.replaceState(null, '', location.pathname);
-  exchange(entry);
-}
+if (location.hash) history.replaceState(null, '', location.pathname);
+if (entry === undefined) refresh();
+else exchange(entry);
 
 // waits for idle so it never delays the verification requests
 const art = document.querySelector<HTMLElement>('.art');

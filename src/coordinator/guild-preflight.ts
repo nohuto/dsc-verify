@@ -221,16 +221,6 @@ function checkRoles(
     findings.push(error('legacy_role_missing'));
   }
 
-  if (staffRoleIds.includes(memberRoleId))
-    findings.push(error('member_role_is_staff'));
-  if (punitiveRoleIds.includes(memberRoleId))
-    findings.push(error('member_role_is_punitive'));
-  if (legacyRoleId === memberRoleId)
-    findings.push(error('member_role_is_legacy'));
-  if (legacyRoleId !== null && punitiveRoleIds.includes(legacyRoleId)) {
-    findings.push(error('legacy_role_is_punitive'));
-  }
-
   return findings;
 }
 
@@ -358,10 +348,4 @@ export function evaluatePreflight(
     ...checkVerificationChannel(config, snapshot),
     ...checkLogChannel(config, snapshot),
   ];
-}
-
-export function hasPreflightErrors(
-  findings: readonly PreflightFinding[],
-): boolean {
-  return findings.some((finding) => finding.severity === 'error');
 }

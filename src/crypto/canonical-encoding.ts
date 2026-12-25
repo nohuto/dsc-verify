@@ -1,19 +1,11 @@
 export function encodeBase64Url(bytes: Uint8Array): string {
-  let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary)
-    .replaceAll('+', '-')
-    .replaceAll('/', '_')
-    .replace(/=+$/, '');
+  return bytes.toBase64({ alphabet: 'base64url', omitPadding: true });
 }
 
 export function decodeBase64Url(text: string): Uint8Array | null {
-  if (/[^A-Za-z0-9_-]/.test(text) || text.length % 4 === 1) return null;
   try {
-    const binary = atob(text.replaceAll('-', '+').replaceAll('_', '/'));
-    const bytes = Uint8Array.from(binary, (character) =>
-      character.charCodeAt(0),
-    );
+    const bytes = Uint8Array.fromBase64(text, { alphabet: 'base64url' });
+    // fromBase64 also takes whitespace, padding and stray trailing bits
     return encodeBase64Url(bytes) === text ? bytes : null;
   } catch {
     return null;

@@ -1,4 +1,4 @@
-import { ROUTES } from '../shared/browser-contract';
+import { ROUTES, SIGN_IN_FAILED_FRAGMENT } from '../shared/browser-contract';
 import {
   handleChallengeSubmit,
   handleEntryExchange,
@@ -16,8 +16,10 @@ import {
   jsonResponse,
   methodNotAllowedResponse,
   notFoundResponse,
+  redirectResponse,
 } from './http/secure-responses';
 import { handleDiscordInteraction } from './interactions/interaction-endpoint';
+import { logSafeEvent } from './safe-log';
 
 export { VerificationCoordinator } from './coordinator/verification-coordinator';
 
@@ -76,12 +78,7 @@ async function route(
     });
   }
   if (!result.ok) {
-    console.error(
-      JSON.stringify({
-        event: 'configuration_invalid',
-        detail: result.invalid.join(','),
-      }),
-    );
+    logSafeEvent('configuration_invalid', result.invalid.join(','));
     return unavailableResponse();
   }
 
@@ -105,6 +102,7 @@ export default {
     try {
       return await route(request, env, execution);
     } catch (error) {
+      const { pathname } = new URL(request.url);
       // only the platforms bool flags or the error name, never the message
       const cause =
         error instanceof Error
@@ -112,13 +110,11 @@ export default {
               (flag) => Reflect.get(error, flag) === true,
             ) ?? error.name)
           : 'unknown';
-      console.error(
-        JSON.stringify({
-          event: 'request_failed',
-          detail: `${new URL(request.url).pathname} ${cause}`,
-        }),
-      );
-      return unavailableResponse();
+      logSafeEvent('request_failed', `${pathname} ${cause}`);
+      // discord sends the member here, raw JSON would be a dead end
+      return pathname === ROUTES.oauthCallback
+        ? redirectResponse(`/${SIGN_IN_FAILED_FRAGMENT}`)
+        : unavailableResponse();
     }
   },
 } satisfies ExportedHandler<Env>;

@@ -31,7 +31,7 @@ import {
   recordPanel,
   setSweepCursor,
 } from '../ledger/guild-settings';
-import { finishJob, hasOpenEventJob, rescheduleJob } from '../ledger/job-queue';
+import { hasOpenEventJob, rescheduleJob } from '../ledger/job-queue';
 import type { JobRow } from '../ledger/job-queue';
 import {
   createMessage,
@@ -46,7 +46,7 @@ import {
 import type { ChannelMessage, RestOutcome } from '../providers/discord-rest';
 import { VERIFY_BUTTON_CUSTOM_ID } from '../../shared/slash-commands';
 import { canReadHistory } from './guild-preflight';
-import { deferForRateLimit, deferWithBackoff } from './job-context';
+import { deferForRateLimit, deferWithBackoff, settleJob } from './job-context';
 import type { JobContext, JobRunResult } from './job-context';
 import {
   CLEANUP_INTERVAL_MS,
@@ -128,8 +128,7 @@ export async function runLogPostJob(
   }
   const nowMs = context.nowMs();
   if (event === null) {
-    finishJob(store, job, { state: 'cancelled', result: 'event_gone', nowMs });
-    return 'continue';
+    return settleJob(context, job, 'cancelled', 'event_gone');
   }
   // still posting means an earlier attempt died mid request, a refused retry must not reopen its
   // window
@@ -138,13 +137,11 @@ export async function runLogPostJob(
 
   if (shouldSkipPost(event, nowMs)) {
     if (event.posted_at === null) {
-      finishJob(store, job, { state: 'cancelled', result: 'expired', nowMs });
-      return 'continue';
+      return settleJob(context, job, 'cancelled', 'expired');
     }
     if (event.delivery_state !== 'erasing')
       enqueueLogReconcile(store, event.id, nowMs);
-    finishJob(store, job, { state: 'done', result: 'reconciling', nowMs });
-    return 'continue';
+    return settleJob(context, job, 'done', 'reconciling');
   }
 
   markLogPosting(store, event.id, nowMs);
@@ -158,12 +155,7 @@ export async function runLogPostJob(
   switch (result.kind) {
     case 'ok':
       recordLogMessages(store, event.id, [result.value.messageId], settledAt);
-      finishJob(store, job, {
-        state: 'done',
-        result: 'delivered',
-        nowMs: settledAt,
-      });
-      return 'continue';
+      return settleJob(context, job, 'done', 'delivered');
     case 'rate_limited':
       resetLogPosting(store, event.id);
       return deferForRateLimit(context, job, result);
@@ -178,12 +170,7 @@ export async function runLogPostJob(
     case 'not_found':
     case 'rejected':
       setLogDeliveryState(store, event.id, 'unresolved');
-      finishJob(store, job, {
-        state: 'unresolved',
-        result: 'delivery_refused',
-        nowMs: settledAt,
-      });
-      return 'continue';
+      return settleJob(context, job, 'unresolved', 'delivery_refused');
   }
 }
 
@@ -224,12 +211,7 @@ export async function runLogReconcileJob(
   const event =
     job.event_id === null ? null : readAuditEvent(store, job.event_id);
   if (event === null) {
-    finishJob(store, job, {
-      state: 'cancelled',
-      result: 'event_gone',
-      nowMs: context.nowMs(),
-    });
-    return 'continue';
+    return settleJob(context, job, 'cancelled', 'event_gone');
   }
 
   const postedAt = event.posted_at ?? event.created_at;
@@ -286,19 +268,18 @@ export async function runLogReconcileJob(
   saveProgress();
   if (!reachedEnd) return continueLogJob(context, job);
 
-  const nowMs = context.nowMs();
   const latest = readAuditEvent(store, event.id);
   const hasCopies =
     latest !== null && parseMessageIds(latest.message_ids).length > 0;
   // erasure search that finds nothing is the good outcome
   const settled = hasCopies || latest?.delivery_state === 'erasing';
   if (!hasCopies) setLogDeliveryState(store, event.id, 'unresolved');
-  finishJob(store, job, {
-    state: settled ? 'done' : 'unresolved',
-    result: hasCopies ? 'reconciled' : 'not_found',
-    nowMs,
-  });
-  return 'continue';
+  return settleJob(
+    context,
+    job,
+    settled ? 'done' : 'unresolved',
+    hasCopies ? 'reconciled' : 'not_found',
+  );
 }
 
 function deferDelivery(
@@ -312,21 +293,10 @@ function deferDelivery(
     job.kind === 'log_reconcile' &&
     readAuditEvent(context.store, eventId)?.delivery_state === 'erasing'
   ) {
-    const nowMs = context.nowMs();
-    rescheduleJob(context.store, job, {
-      nextRunAt: nowMs + CLEANUP_INTERVAL_MS,
-      countAttempt: false,
-      nowMs,
-    });
-    return 'continue';
+    return continueLogJob(context, job, CLEANUP_INTERVAL_MS);
   }
   setLogDeliveryState(context.store, eventId, 'unresolved');
-  finishJob(context.store, job, {
-    state: 'unresolved',
-    result: 'retries_exhausted',
-    nowMs: context.nowMs(),
-  });
-  return 'continue';
+  return settleJob(context, job, 'unresolved', 'retries_exhausted');
 }
 
 export async function runLogDeleteJob(
@@ -341,23 +311,14 @@ export async function runLogDeleteJob(
     });
     if (result.kind === 'rate_limited')
       return deferForRateLimit(context, job, result);
-    const removed = result.kind === 'ok' || result.kind === 'not_found';
-    finishJob(store, job, {
-      state: removed ? 'done' : 'unresolved',
-      result: removed ? 'deleted' : 'delete_failed',
-      nowMs: context.nowMs(),
-    });
-    return 'continue';
+    return result.kind === 'ok' || result.kind === 'not_found'
+      ? settleJob(context, job, 'done', 'deleted')
+      : settleJob(context, job, 'unresolved', 'delete_failed');
   }
   const event =
     job.event_id === null ? null : readAuditEvent(store, job.event_id);
   if (event === null) {
-    finishJob(store, job, {
-      state: 'cancelled',
-      result: 'event_gone',
-      nowMs: context.nowMs(),
-    });
-    return 'continue';
+    return settleJob(context, job, 'cancelled', 'event_gone');
   }
 
   for (const messageId of parseMessageIds(event.message_ids).slice(
@@ -377,12 +338,7 @@ export async function runLogDeleteJob(
         return deferForRateLimit(context, job, deleted);
       case 'forbidden':
         setLogDeliveryState(store, event.id, 'unresolved');
-        finishJob(store, job, {
-          state: 'unresolved',
-          result: 'delete_refused',
-          nowMs: context.nowMs(),
-        });
-        return 'continue';
+        return settleJob(context, job, 'unresolved', 'delete_refused');
       case 'rejected':
       case 'unavailable':
       case 'uncertain':
@@ -404,8 +360,7 @@ export async function runLogDeleteJob(
       isRetentionExpired(latest.expires_at, nowMs)) &&
     !hasOpenEventJob(store, event.id, job.id);
   if (canDrop) deleteAuditEvent(store, event.id);
-  finishJob(store, job, { state: 'done', result: 'deleted', nowMs });
-  return 'continue';
+  return settleJob(context, job, 'done', 'deleted');
 }
 
 // walks history older than the retention target once, every tagged bot copy there is expired, this
@@ -425,8 +380,7 @@ export async function runLogSweepJob(
     result: string,
   ): JobRunResult => {
     setSweepCursor(store, cursor);
-    finishJob(store, job, { state, result, nowMs: context.nowMs() });
-    return 'continue';
+    return settleJob(context, job, state, result);
   };
 
   for (let page = 0; page < RECONCILE_PAGES_PER_RUN; page += 1) {
@@ -481,10 +435,14 @@ export async function runLogSweepJob(
   return continueLogJob(context, job);
 }
 
-function continueLogJob(context: JobContext, job: JobRow): JobRunResult {
+function continueLogJob(
+  context: JobContext,
+  job: JobRow,
+  delayMs = CONTINUATION_DELAY_MS,
+): JobRunResult {
   const nowMs = context.nowMs();
   rescheduleJob(context.store, job, {
-    nextRunAt: nowMs + CONTINUATION_DELAY_MS,
+    nextRunAt: nowMs + delayMs,
     countAttempt: false,
     nowMs,
   });
@@ -528,12 +486,7 @@ export async function runPanelJob(
   const { store, rest } = context;
   const channelId = job.payload;
   if (channelId === null) {
-    finishJob(store, job, {
-      state: 'cancelled',
-      result: 'invalid',
-      nowMs: context.nowMs(),
-    });
-    return 'continue';
+    return settleJob(context, job, 'cancelled', 'invalid');
   }
 
   const settings = readSettings(store);
@@ -547,12 +500,7 @@ export async function runPanelJob(
       payload: panelMessage(context.config.origin),
     });
     if (edited.kind === 'ok') {
-      finishJob(store, job, {
-        state: 'done',
-        result: 'updated',
-        nowMs: context.nowMs(),
-      });
-      return 'continue';
+      return settleJob(context, job, 'done', 'updated');
     }
     if (edited.kind === 'rate_limited')
       return deferForRateLimit(context, job, edited);
@@ -566,12 +514,7 @@ export async function runPanelJob(
   });
   if (created.kind === 'ok') {
     recordPanel(store, channelId, created.value.messageId);
-    finishJob(store, job, {
-      state: 'done',
-      result: 'posted',
-      nowMs: context.nowMs(),
-    });
-    return 'continue';
+    return settleJob(context, job, 'done', 'posted');
   }
   if (created.kind === 'rate_limited')
     return deferForRateLimit(context, job, created);
@@ -581,10 +524,5 @@ export async function runPanelJob(
 function deferPanel(context: JobContext, job: JobRow): JobRunResult {
   if (job.attempts + 1 < MAX_DELIVERY_ATTEMPTS)
     return deferWithBackoff(context, job);
-  finishJob(context.store, job, {
-    state: 'unresolved',
-    result: 'panel_failed',
-    nowMs: context.nowMs(),
-  });
-  return 'continue';
+  return settleJob(context, job, 'unresolved', 'panel_failed');
 }

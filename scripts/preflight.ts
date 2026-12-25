@@ -12,10 +12,7 @@ import type {
   RestContext,
   RestOutcome,
 } from '../src/providers/discord-rest.ts';
-import {
-  evaluatePreflight,
-  hasPreflightErrors,
-} from '../src/coordinator/guild-preflight.ts';
+import { evaluatePreflight } from '../src/coordinator/guild-preflight.ts';
 
 function fail(message: string): never {
   console.error(message);
@@ -88,4 +85,4 @@ const errorCount = findings.filter(
 console.log(
   `preflight: ${errorCount} error(s), ${findings.length - errorCount} warning(s)`,
 );
-process.exitCode = hasPreflightErrors(findings) ? 1 : 0;
+process.exitCode = errorCount > 0 ? 1 : 0;

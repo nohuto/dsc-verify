@@ -8,8 +8,12 @@ import type {
   InteractionMember,
   ResolvedTarget,
 } from '../providers/discord-interactions';
-import { editOriginalInteractionResponse } from '../providers/discord-rest';
-import { guildStaffActor, readGuildAuthority } from '../staff/guild-authority';
+import {
+  editOriginalInteractionResponse,
+  getGuild,
+} from '../providers/discord-rest';
+import { logSafeEvent } from '../safe-log';
+import { guildStaffActor } from '../staff/guild-authority';
 import { authorizeStaffAction } from '../staff/staff-authority';
 import type { StaffAction, StaffActor } from '../staff/staff-authority';
 import { deferredEphemeralReply, ephemeralReply } from './interaction-replies';
@@ -114,9 +118,7 @@ async function finishStaffCommand(
   context: JourneyContext,
 ): Promise<void> {
   const content = await authorizeAndRun(request, context).catch(() => {
-    console.error(
-      JSON.stringify({ event: 'staff_command_failed', detail: request.action }),
-    );
+    logSafeEvent('staff_command_failed', request.action);
     return COMMAND_FAILED;
   });
   // the deferral already made the reply private, an edit cant change that
@@ -125,11 +127,7 @@ async function finishStaffCommand(
     interactionToken: request.interaction.token,
     payload: { content },
   });
-  if (edited === 'failed') {
-    console.error(
-      JSON.stringify({ event: 'staff_reply_failed', detail: request.action }),
-    );
-  }
+  if (edited === 'failed') logSafeEvent('staff_reply_failed', request.action);
 }
 
 async function authorizeAndRun(
@@ -137,13 +135,13 @@ async function authorizeAndRun(
   context: JourneyContext,
 ): Promise<string> {
   const { config } = context;
-  const guild = await readGuildAuthority(
+  const guild = await getGuild(
     { botToken: config.discordBotToken },
     config.guildId,
   );
   if (guild.kind !== 'ok') return CHECK_UNAVAILABLE;
   const guildActor = (userId: string, member: InteractionMember): StaffActor =>
-    guildStaffActor(guild.value, userId, member.roleIds);
+    guildStaffActor(config.guildId, guild.value, userId, member.roleIds);
   if (!isAllowed(request, config.staffRoleIds, guildActor)) return NOT_ALLOWED;
 
   switch (request.action) {

@@ -1,5 +1,6 @@
 import { DISCORD_AUTHORIZE_URL } from '../../shared/browser-contract';
 import { isCanonicalKeyEncoding } from '../crypto/canonical-encoding';
+import { logSafeEvent } from '../safe-log';
 import { id, record } from './discord-fields';
 import {
   DISCORD_API_BASE,
@@ -102,14 +103,8 @@ export async function exchangeCode(
     });
     if (response.status >= 500) return { kind: 'unavailable' };
     // 401 = discord refused the client credentials, every sign in fails until the secret is fixed
-    if (response.status === 401) {
-      console.error(
-        JSON.stringify({
-          event: 'configuration_invalid',
-          detail: 'DISCORD_CLIENT_SECRET',
-        }),
-      );
-    }
+    if (response.status === 401)
+      logSafeEvent('configuration_invalid', 'DISCORD_CLIENT_SECRET');
     if (response.status !== 200) return { kind: 'rejected' };
     const body: unknown = await response.json().catch(() => undefined);
     if (

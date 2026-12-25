@@ -31,50 +31,22 @@ export type View = {
   readonly phase: Phase;
   readonly heading: string;
   readonly message: string;
-  readonly guidance: string;
+  readonly guidance?: string;
 };
 
 const VIEWS: Record<VerificationState, Omit<View, 'message'>> = {
-  awaiting_oauth: {
-    phase: 'oauth',
-    heading: 'Sign in with Discord',
-    guidance: '',
-  },
+  awaiting_oauth: { phase: 'oauth', heading: 'Sign in with Discord' },
   awaiting_challenge: {
     phase: 'challenge',
     heading: 'Browser check',
     guidance: 'It usually passes by itself, if a checkbox shows up, select it.',
   },
-  validating: {
-    phase: 'progress',
-    heading: 'Checking your result',
-    guidance: '',
-  },
-  grant_queued: {
-    phase: 'progress',
-    heading: 'Adding your role',
-    guidance: '',
-  },
-  verified: {
-    phase: 'final',
-    heading: 'You are verified',
-    guidance: '',
-  },
-  blocked: {
-    phase: 'final',
-    heading: 'Verification stopped',
-    guidance: '',
-  },
-  expired: {
-    phase: 'final',
-    heading: 'Link expired',
-    guidance: '',
-  },
-  cancelled: {
-    phase: 'final',
-    heading: 'Verification cancelled',
-    guidance: '',
-  },
+  validating: { phase: 'progress', heading: 'Checking your result' },
+  grant_queued: { phase: 'progress', heading: 'Adding your role' },
+  verified: { phase: 'final', heading: 'You are verified' },
+  blocked: { phase: 'final', heading: 'Verification stopped' },
+  expired: { phase: 'final', heading: 'Link expired' },
+  cancelled: { phase: 'final', heading: 'Verification cancelled' },
 };
 
 export type Problem = {
@@ -199,6 +171,7 @@ export function withWait(message: string, wait = 0): string {
 
 export function describe(status: StatusResponse): View {
   return {
+    guidance: '',
     ...VIEWS[status.state],
     message: withWait(status.message, status.retryAfterSeconds),
   };

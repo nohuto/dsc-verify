@@ -123,12 +123,6 @@ export function runCleanup(
       nowMs,
       batchSize,
     );
-    execute(
-      store,
-      `UPDATE sessions SET state = 'expired'
-       WHERE expires_at <= ? AND state IN ('awaiting_oauth', 'awaiting_challenge', 'validating')`,
-      nowMs,
-    );
     const jobs = updatedRows(
       store,
       `DELETE FROM jobs
@@ -185,8 +179,7 @@ export function runCleanup(
       `DELETE FROM members
        WHERE user_id NOT IN (SELECT user_id FROM sessions)
          AND user_id NOT IN (
-           SELECT user_id FROM jobs
-           WHERE user_id IS NOT NULL AND state IN ('queued', 'running', 'unresolved')
+           SELECT user_id FROM jobs WHERE user_id IS NOT NULL
          )
          AND updated_at <= ?`,
       nowMs - CHALLENGE_FAILURE_WINDOW_MS,

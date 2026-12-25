@@ -1,3 +1,4 @@
+import { logSafeEvent } from '../safe-log';
 import { record } from './discord-fields';
 import { UPSTREAM_TIMEOUT_MS, USER_AGENT } from './discord-rest';
 
@@ -35,8 +36,6 @@ export async function verifyChallenge(options: {
   nowMs: number;
   timeoutMs?: number;
 }): Promise<SiteverifyOutcome> {
-  if (!isPlausibleChallengeToken(options.token))
-    return { kind: 'failed', reason: 'rejected' };
   try {
     const body = {
       secret: options.secret,
@@ -86,12 +85,7 @@ export async function verifyChallenge(options: {
           code === 'missing-input-secret' || code === 'invalid-input-secret',
       )
     ) {
-      console.error(
-        JSON.stringify({
-          event: 'configuration_invalid',
-          detail: 'TURNSTILE_SECRET_KEY',
-        }),
-      );
+      logSafeEvent('configuration_invalid', 'TURNSTILE_SECRET_KEY');
       return { kind: 'unavailable' };
     }
     if (

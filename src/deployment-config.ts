@@ -81,6 +81,11 @@ export function readConfig(
   };
   const snowflake = (name: string): string =>
     required(name, (value) => SNOWFLAKE_PATTERN.test(value));
+  // normalized, the redirect refuses every other spelling
+  const httpsUrl = (name: string): string => {
+    const value = required(name, isHttpsUrl);
+    return value && new URL(value).href.replaceAll('\\', '%5C');
+  };
   const idList = (name: string): string[] => {
     const ids = readIdList(raw, name);
     if (ids === null) invalid.push(name);
@@ -116,8 +121,8 @@ export function readConfig(
     staffRoleIds: idList('DISCORD_STAFF_ROLE_IDS'),
     punitiveRoleIds: idList('DISCORD_PUNITIVE_ROLE_IDS'),
     legacyRoleId,
-    supportUrl: required('SUPPORT_URL', isHttpsUrl),
-    sourceUrl: required('SOURCE_URL', isHttpsUrl),
+    supportUrl: httpsUrl('SUPPORT_URL'),
+    sourceUrl: httpsUrl('SOURCE_URL'),
     turnstileSiteKey: required('TURNSTILE_SITE_KEY'),
     release: required('RELEASE', (value) => RELEASE_PATTERN.test(value)),
     discordBotToken: required('DISCORD_BOT_TOKEN'),

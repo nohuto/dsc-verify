@@ -3,7 +3,6 @@ import type { MemberSnapshot } from '../admission/admission-rules';
 import { pauseForFault, readSettings } from '../ledger/guild-settings';
 import {
   bindRemovalJoin,
-  finishJob,
   markMutation,
   rescheduleJob,
 } from '../ledger/job-queue';
@@ -20,15 +19,17 @@ import {
 import {
   DISCORD_ERROR_UNKNOWN_ROLE,
   changeMemberRole,
+  getGuild,
   getGuildMember,
 } from '../providers/discord-rest';
 import type { RestFailure } from '../providers/discord-rest';
-import { guildStaffActor, readGuildAuthority } from '../staff/guild-authority';
+import { guildStaffActor } from '../staff/guild-authority';
 import { authorizeStaffAction } from '../staff/staff-authority';
 import {
   blockForRateLimit,
   deferForRateLimit,
   deferWithBackoff,
+  settleJob,
 } from './job-context';
 import type { JobContext, JobRunResult, RateLimited } from './job-context';
 import {
@@ -100,54 +101,33 @@ export async function runGrantJob(
   const { store, config, rest } = context;
   const userId = job.user_id;
   if (userId === null) {
-    finishJob(store, job, {
-      state: 'cancelled',
-      result: 'invalid',
-      nowMs: context.nowMs(),
-    });
-    return 'continue';
+    return settleJob(context, job, 'cancelled', 'invalid');
   }
   carryUncertainty(context, job, userId);
 
   if (!isLatestIntent(readRoleIntent(store, userId), job)) {
-    abandonGrant(store, job, {
-      outcome: 'superseded',
-      sessionState: 'cancelled',
-      nowMs: context.nowMs(),
-    });
-    return 'continue';
+    return dropGrant(context, job, 'superseded', 'cancelled');
   }
 
   // authority check goes first, the member snapshot must be fresh when deciding
   if (job.actor_id !== null) {
     const authority = await checkApproverAuthority(context, job.actor_id);
     if (authority === 'denied') {
-      abandonGrant(store, job, {
-        outcome: 'approver_not_authorized',
-        sessionState: 'blocked',
-        nowMs: context.nowMs(),
-      });
-      return 'continue';
+      return dropGrant(context, job, 'approver_not_authorized', 'blocked');
     }
     if (authority !== 'allowed')
-      return handleGrantReadFailure(context, job, authority);
+      return handleGrantFailure(context, job, authority);
   }
 
   const fetched = await getGuildMember(rest, config.guildId, userId);
-  if (fetched.kind !== 'ok')
-    return handleGrantReadFailure(context, job, fetched);
+  if (fetched.kind !== 'ok') return handleGrantFailure(context, job, fetched);
   const member = fetched.value;
 
   // intent may have changed during the awaits above, read it again before deciding
   const intent = readRoleIntent(store, userId);
   const nowMs = context.nowMs();
   if (!isLatestIntent(intent, job)) {
-    abandonGrant(store, job, {
-      outcome: 'superseded',
-      sessionState: 'cancelled',
-      nowMs,
-    });
-    return 'continue';
+    return dropGrant(context, job, 'superseded', 'cancelled');
   }
 
   const decision = decideAdmission({
@@ -171,19 +151,14 @@ export async function runGrantJob(
     case 'admit':
       return applyGrant(context, job, member);
     case 'too_young':
-      abandonGrant(store, job, {
-        outcome: 'too_young',
-        sessionState: 'blocked',
-        nowMs,
-      });
-      return 'continue';
+      return dropGrant(context, job, 'too_young', 'blocked');
     case 'blocked':
-      abandonGrant(store, job, {
-        outcome: decision.reason,
-        sessionState: decision.reason === 'expired' ? 'expired' : 'blocked',
-        nowMs,
-      });
-      return 'continue';
+      return dropGrant(
+        context,
+        job,
+        decision.reason,
+        decision.reason === 'expired' ? 'expired' : 'blocked',
+      );
   }
 }
 
@@ -208,59 +183,26 @@ async function applyGrant(
   if (!markMutation(store, job, mutationAfter(result), nowMs))
     return 'continue';
 
-  switch (result.kind) {
-    case 'ok': {
-      if (!isLatestIntent(readRoleIntent(store, member.userId), job)) {
-        scheduleReconcile(store, {
-          userId: member.userId,
-          joinedAtMs: member.joinedAtMs,
-          firstRunAt: nowMs,
-          nowMs,
-        });
-        finishJob(store, job, {
-          state: 'cancelled',
-          result: 'stale_apply',
-          nowMs,
-        });
-        return 'continue';
-      }
+  if (result.kind === 'ok') {
+    if (isLatestIntent(readRoleIntent(store, member.userId), job))
       return finishConfirmedGrant(context, job, member);
-    }
-    case 'uncertain':
-      rescheduleJob(store, job, {
-        nextRunAt: nowMs + RECONCILE_FIRST_DELAY_MS,
-        countAttempt: true,
-        nowMs,
-      });
-      return 'continue';
-    case 'rate_limited':
-      return deferGrantForRateLimit(context, job, result);
-    case 'forbidden':
-      pauseForAccessFault(context, result);
-      abandonGrant(store, job, {
-        outcome: 'operator_fault',
-        sessionState: 'blocked',
-        nowMs,
-      });
-      return 'continue';
-    case 'not_found':
-      if (result.code === DISCORD_ERROR_UNKNOWN_ROLE)
-        pauseForAccessFault(context, result);
-      abandonGrant(store, job, {
-        outcome:
-          result.code === DISCORD_ERROR_UNKNOWN_ROLE
-            ? 'operator_fault'
-            : 'member_left',
-        sessionState:
-          result.code === DISCORD_ERROR_UNKNOWN_ROLE ? 'blocked' : 'cancelled',
-        nowMs,
-      });
-      return 'continue';
-    case 'rejected':
-    case 'malformed':
-    case 'unavailable':
-      return deferGrant(context, job);
+    scheduleReconcile(store, {
+      userId: member.userId,
+      joinedAtMs: member.joinedAtMs,
+      firstRunAt: nowMs,
+      nowMs,
+    });
+    return settleJob(context, job, 'cancelled', 'stale_apply');
   }
+  if (result.kind === 'uncertain') {
+    rescheduleJob(store, job, {
+      nextRunAt: nowMs + RECONCILE_FIRST_DELAY_MS,
+      countAttempt: true,
+      nowMs,
+    });
+    return 'continue';
+  }
+  return handleGrantFailure(context, job, result);
 }
 
 async function finishConfirmedGrant(
@@ -298,36 +240,29 @@ function deferGrantForRateLimit(
   ) {
     return deferForRateLimit(context, job, failure);
   }
-  abandonGrant(context.store, job, {
-    outcome: 'expired',
-    sessionState: 'expired',
-    nowMs,
-  });
+  dropGrant(context, job, 'expired', 'expired');
   return blockForRateLimit(context, failure, nowMs);
 }
 
-function handleGrantReadFailure(
+function handleGrantFailure(
   context: JobContext,
   job: JobRow,
   failure: RestFailure,
 ): JobRunResult {
-  const nowMs = context.nowMs();
   switch (failure.kind) {
     case 'not_found':
-      abandonGrant(context.store, job, {
-        outcome: 'member_left',
-        sessionState: 'cancelled',
-        nowMs,
-      });
-      return 'continue';
-    case 'forbidden':
-      pauseForAccessFault(context, failure);
-      abandonGrant(context.store, job, {
-        outcome: 'operator_fault',
-        sessionState: 'blocked',
-        nowMs,
-      });
-      return 'continue';
+    case 'forbidden': {
+      const memberLeft =
+        failure.kind === 'not_found' &&
+        failure.code !== DISCORD_ERROR_UNKNOWN_ROLE;
+      if (!memberLeft) pauseForAccessFault(context, failure);
+      return dropGrant(
+        context,
+        job,
+        memberLeft ? 'member_left' : 'operator_fault',
+        memberLeft ? 'cancelled' : 'blocked',
+      );
+    }
     case 'rate_limited':
       return deferGrantForRateLimit(context, job, failure);
     case 'rejected':
@@ -338,15 +273,21 @@ function handleGrantReadFailure(
   }
 }
 
+function dropGrant(
+  context: JobContext,
+  job: JobRow,
+  outcome: string,
+  sessionState: 'blocked' | 'expired' | 'cancelled',
+): JobRunResult {
+  const nowMs = context.nowMs();
+  abandonGrant(context.store, job, { outcome, sessionState, nowMs });
+  return 'continue';
+}
+
 function deferGrant(context: JobContext, job: JobRow): JobRunResult {
   const nowMs = context.nowMs();
   if (job.deadline_at !== null && nowMs >= job.deadline_at) {
-    abandonGrant(context.store, job, {
-      outcome: 'expired',
-      sessionState: 'expired',
-      nowMs,
-    });
-    return 'continue';
+    return dropGrant(context, job, 'expired', 'expired');
   }
   return deferWithBackoff(context, job);
 }
@@ -360,13 +301,18 @@ async function checkApproverAuthority(
   const actor = await getGuildMember(rest, config.guildId, actorId);
   if (actor.kind === 'not_found') return 'denied';
   if (actor.kind !== 'ok') return actor;
-  const guild = await readGuildAuthority(rest, config.guildId);
+  const guild = await getGuild(rest, config.guildId);
   if (guild.kind !== 'ok') return guild;
 
   const authorization = authorizeStaffAction({
     action: 'approve',
     staffRoleIds: config.staffRoleIds,
-    actor: guildStaffActor(guild.value, actorId, actor.value.roleIds),
+    actor: guildStaffActor(
+      config.guildId,
+      guild.value,
+      actorId,
+      actor.value.roleIds,
+    ),
   });
   return authorization.allowed ? 'allowed' : 'denied';
 }
@@ -398,22 +344,12 @@ export async function runRemoveJob(
   const { store, config, rest } = context;
   const userId = job.user_id;
   if (userId === null) {
-    finishJob(store, job, {
-      state: 'cancelled',
-      result: 'invalid',
-      nowMs: context.nowMs(),
-    });
-    return 'continue';
+    return settleJob(context, job, 'cancelled', 'invalid');
   }
   carryUncertainty(context, job, userId);
 
   if (!isLatestIntent(readRoleIntent(store, userId), job)) {
-    finishJob(store, job, {
-      state: 'done',
-      result: 'superseded',
-      nowMs: context.nowMs(),
-    });
-    return 'continue';
+    return settleJob(context, job, 'done', 'superseded');
   }
 
   const fetched = await getGuildMember(rest, config.guildId, userId);
@@ -427,12 +363,7 @@ export async function runRemoveJob(
     return recordRemoval(context, job, 'observed_absent');
 
   if (!isLatestIntent(readRoleIntent(store, userId), job)) {
-    finishJob(store, job, {
-      state: 'done',
-      result: 'superseded',
-      nowMs: context.nowMs(),
-    });
-    return 'continue';
+    return settleJob(context, job, 'done', 'superseded');
   }
   if (!markMutation(store, job, 'in_flight', context.nowMs()))
     return 'continue';
@@ -586,22 +517,12 @@ export async function runReconcileJob(
   const { store, config, rest } = context;
   const userId = job.user_id;
   if (userId === null) {
-    finishJob(store, job, {
-      state: 'cancelled',
-      result: 'invalid',
-      nowMs: context.nowMs(),
-    });
-    return 'continue';
+    return settleJob(context, job, 'cancelled', 'invalid');
   }
 
   const fetched = await getGuildMember(rest, config.guildId, userId);
   if (fetched.kind === 'not_found') {
-    finishJob(store, job, {
-      state: 'done',
-      result: 'member_left',
-      nowMs: context.nowMs(),
-    });
-    return 'continue';
+    return settleJob(context, job, 'done', 'member_left');
   }
   if (fetched.kind === 'rate_limited')
     return deferForRateLimit(context, job, fetched);
@@ -667,8 +588,7 @@ function advanceReconcile(
   }
 
   if (matches) {
-    finishJob(store, job, { state: 'done', result: 'observed', nowMs });
-    return 'continue';
+    return settleJob(context, job, 'done', 'observed');
   }
   recordRoleOutcome(store, job, {
     state: 'unresolved',

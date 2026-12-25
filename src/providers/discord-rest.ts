@@ -42,7 +42,7 @@ export type RoleSummary = {
   readonly managed: boolean;
 };
 
-type GuildSummary = {
+export type GuildSummary = {
   readonly ownerId: string;
   readonly requiresMfa: boolean;
   readonly roles: readonly RoleSummary[];
@@ -84,16 +84,10 @@ function pathId(value: string): string {
   return encodeURIComponent(value);
 }
 
-function headerNumber(value: string | null): number | null {
-  if (value === null || value.trim() === '') return null;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
-}
-
-function milliseconds(seconds: number | null): number | null {
-  if (seconds === null) return null;
-  const result = Math.ceil(seconds * 1000);
-  return Number.isFinite(result) ? result : null;
+function retryDelayMs(seconds: unknown): number | null {
+  if (typeof seconds !== 'number' || seconds < 0) return null;
+  const delayMs = Math.ceil(seconds * 1000);
+  return Number.isFinite(delayMs) ? delayMs : null;
 }
 
 async function json(response: Response): Promise<unknown> {
@@ -141,16 +135,9 @@ async function restFailure(
   }
   if (response.status === 429) {
     const body = await json(response);
-    const retry =
-      record(body) &&
-      typeof body['retry_after'] === 'number' &&
-      Number.isFinite(body['retry_after']) &&
-      body['retry_after'] >= 0
-        ? milliseconds(body['retry_after'])
-        : null;
-    const headerRetry = milliseconds(
-      headerNumber(response.headers.get('Retry-After')),
-    );
+    const retry = record(body) ? retryDelayMs(body['retry_after']) : null;
+    const header = response.headers.get('Retry-After');
+    const headerRetry = header?.trim() ? retryDelayMs(Number(header)) : null;
     const isJson = body !== undefined;
     const scope = !isJson
       ? 'edge'
@@ -224,16 +211,6 @@ async function botRequest<T>(
   }
 }
 
-function auditHeader(reason: string): string {
-  let encoded = '';
-  for (const character of reason) {
-    const next = encodeURIComponent(character);
-    if (encoded.length + next.length > 512) break;
-    encoded += next;
-  }
-  return encoded;
-}
-
 export function getGuildMember(
   context: RestContext,
   guildId: string,
@@ -263,7 +240,7 @@ export function changeMemberRole(
     method,
     () => null,
     undefined,
-    auditHeader(options.auditReason),
+    encodeURIComponent(options.auditReason),
     { value: null },
   );
 }
@@ -389,32 +366,22 @@ export function getUser(
 }
 
 function messageBody(payload: DiscordMessagePayload): Record<string, unknown> {
-  // copy only the owned payload fields, even if the caller supplied extra runtime properties
-  return {
-    ...(payload.content === undefined ? {} : { content: payload.content }),
-    ...(payload.embeds === undefined ? {} : { embeds: payload.embeds }),
-    ...(payload.components === undefined
-      ? {}
-      : { components: payload.components }),
-    allowed_mentions: { parse: [] },
-  };
+  return { ...payload, allowed_mentions: { parse: [] } };
 }
 
 export function createMessage(
   context: RestContext,
   options: {
     channelId: string;
-    nonce?: string;
+    nonce: string;
     payload: DiscordMessagePayload;
   },
 ): Promise<RestOutcome<{ readonly messageId: string }>> {
-  if (options.nonce !== undefined && options.nonce.length > 25)
-    throw new Error('Discord nonce exceeds 25 characters');
-  const body = messageBody(options.payload);
-  if (options.nonce !== undefined) {
-    body['nonce'] = options.nonce;
-    body['enforce_nonce'] = true;
-  }
+  const body = {
+    ...messageBody(options.payload),
+    nonce: options.nonce,
+    enforce_nonce: true,
+  };
   return botRequest(
     context,
     `/channels/${pathId(options.channelId)}/messages`,
@@ -477,12 +444,6 @@ export function listChannelMessages(
   context: RestContext,
   options: { channelId: string; after: string; limit: number },
 ): Promise<RestOutcome<readonly ChannelMessage[]>> {
-  if (
-    !Number.isInteger(options.limit) ||
-    options.limit < 1 ||
-    options.limit > 100
-  )
-    throw new Error('Invalid Discord message limit');
   // after=0 starts at the oldest message of the channel
   const after = options.after === '0' ? '0' : pathId(options.after);
   return botRequest(

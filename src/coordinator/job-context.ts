@@ -1,6 +1,6 @@
 import type { AppConfig } from '../deployment-config';
 import { setDiscordBlockedUntil } from '../ledger/guild-settings';
-import { rescheduleJob } from '../ledger/job-queue';
+import { finishJob, rescheduleJob } from '../ledger/job-queue';
 import type { JobRow } from '../ledger/job-queue';
 import type { Store } from '../ledger/sqlite';
 import type { RestContext, RestFailure } from '../providers/discord-rest';
@@ -42,6 +42,16 @@ export function blockForRateLimit(
   if (failure.scope !== 'global' && failure.scope !== 'edge') return 'continue';
   setDiscordBlockedUntil(context.store, nowMs + failure.retryAfterMs);
   return 'stop_batch';
+}
+
+export function settleJob(
+  context: JobContext,
+  job: JobRow,
+  state: 'done' | 'cancelled' | 'unresolved',
+  result: string,
+): JobRunResult {
+  finishJob(context.store, job, { state, result, nowMs: context.nowMs() });
+  return 'continue';
 }
 
 export function deferWithBackoff(

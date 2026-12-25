@@ -6,14 +6,6 @@ type SignatureResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: SignatureRejection };
 
-function decodeHex(text: string): Uint8Array {
-  const bytes = new Uint8Array(text.length / 2);
-  for (let index = 0; index < bytes.length; index += 1) {
-    bytes[index] = Number.parseInt(text.slice(index * 2, index * 2 + 2), 16);
-  }
-  return bytes;
-}
-
 export async function verifyInteractionSignature(options: {
   publicKeyHex: string;
   signatureHex: string | null;
@@ -41,7 +33,7 @@ export async function verifyInteractionSignature(options: {
   try {
     const key = await crypto.subtle.importKey(
       'raw',
-      decodeHex(publicKeyHex),
+      Uint8Array.fromHex(publicKeyHex),
       { name: 'Ed25519' },
       false,
       ['verify'],
@@ -53,7 +45,7 @@ export async function verifyInteractionSignature(options: {
     const valid = await crypto.subtle.verify(
       { name: 'Ed25519' },
       key,
-      decodeHex(signatureHex),
+      Uint8Array.fromHex(signatureHex),
       signedBytes,
     );
     return valid ? { ok: true } : { ok: false, reason: 'invalid' };

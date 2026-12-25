@@ -1,9 +1,10 @@
 import {
   CSRF_HEADER,
+  OAUTH_FAILED_MESSAGE,
   RESTART_HINT,
   STATE_MESSAGES,
 } from '../../shared/browser-contract';
-import type { PublicCode, StatusResponse } from '../../shared/browser-contract';
+import type { StatusResponse } from '../../shared/browser-contract';
 import { digestToken, randomToken } from '../crypto/canonical-encoding';
 import {
   deriveToken,
@@ -59,11 +60,13 @@ type BrowserSession = {
   readonly digest: string;
 };
 
-const CODE_MESSAGES: Partial<Readonly<Record<PublicCode, string>>> = {
+const CODE_MESSAGES: Readonly<
+  Record<NonNullable<AttemptStatus['code']>, string>
+> = {
   wrong_account:
     "That's a different Discord account, sign in with the one you use on this server.",
   oauth_denied: 'Discord sign-in was cancelled, you can try again.',
-  oauth_failed: "Discord sign-in didn't finish, you can try again.",
+  oauth_failed: OAUTH_FAILED_MESSAGE,
   challenge_failed: "The browser check didn't pass, you can try again.",
   challenge_unavailable:
     "The browser check isn't available right now, try again in a moment.",
@@ -143,8 +146,9 @@ async function buildStatus(
   const { handle, expirySeconds } = browser;
   const tokenOptions = { ...capabilityOptions(context), handle, expirySeconds };
   const message =
-    (status.code === null ? undefined : CODE_MESSAGES[status.code]) ??
-    STATE_MESSAGES[status.state];
+    status.code === null
+      ? STATE_MESSAGES[status.state]
+      : CODE_MESSAGES[status.code];
 
   return {
     state: status.state,
@@ -227,10 +231,7 @@ export async function handleEntryExchange(
   const response = await buildStatus(context, activeBrowser, exchanged.status);
   if (exchanged.kind === 'reused') return jsonResponse(response);
 
-  const maxAgeSeconds = Math.max(
-    0,
-    browser.expirySeconds - Math.floor(nowMs / 1000),
-  );
+  const maxAgeSeconds = browser.expirySeconds - Math.floor(nowMs / 1000);
   return jsonResponse(response, 200, {
     'Set-Cookie': buildBrowserCookie(browser.envelope, maxAgeSeconds),
   });
@@ -397,7 +398,7 @@ export async function handleChallengeSubmit(
     case 'rate_limited':
       return errorResponse(429, {
         code: 'rate_limited',
-        message: CODE_MESSAGES.rate_limited ?? 'Too many attempts.',
+        message: CODE_MESSAGES.rate_limited,
         retryAfterSeconds: retryAfterSeconds(claim.retryAfterMs),
       });
     case 'claimed':
@@ -432,14 +433,14 @@ export async function handleChallengeSubmit(
     case 'unavailable':
       return errorResponse(503, {
         code: 'challenge_unavailable',
-        message: CODE_MESSAGES.challenge_unavailable ?? 'Please try again.',
+        message: CODE_MESSAGES.challenge_unavailable,
         retryAfterSeconds: 5,
       });
     case 'failed':
       return errorResponse(finalized.retryAfterMs === null ? 400 : 429, {
         code:
           finalized.retryAfterMs === null ? 'challenge_failed' : 'rate_limited',
-        message: CODE_MESSAGES.challenge_failed ?? 'Please try again.',
+        message: CODE_MESSAGES.challenge_failed,
         ...(finalized.retryAfterMs === null
           ? {}
           : { retryAfterSeconds: retryAfterSeconds(finalized.retryAfterMs) }),
