@@ -1,12 +1,12 @@
 // prints the payload by default, only --apply contacts discord
 
-import { COMMANDS } from '../shared/slash-commands.ts';
-import { readConfig } from '../src/deployment-config.ts';
+import { COMMANDS } from '../shared/slash-commands';
+import { readConfig } from '../src/deployment-config';
 import {
   DISCORD_API_BASE,
   UPSTREAM_TIMEOUT_MS,
   USER_AGENT,
-} from '../src/providers/discord-rest.ts';
+} from '../src/providers/discord-rest';
 
 async function applyCommands(): Promise<number> {
   const result = readConfig(process.env);

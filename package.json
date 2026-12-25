@@ -10,9 +10,9 @@
   },
   "scripts": {
     "dev": "npm run build:web && wrangler dev",
-    "types:generate": "wrangler types --config wrangler.jsonc",
+    "types:generate": "wrangler types",
     "build:web": "esbuild web/verification-page.ts --bundle --format=esm --target=es2022 --minify --legal-comments=none --outfile=public/verification-page.js",
-    "build": "npm run build:web && wrangler deploy --dry-run --outdir dist/worker --config wrangler.jsonc",
+    "build": "npm run build:web && wrangler deploy --dry-run --outdir dist/worker",
     "typecheck": "tsc -p . && tsc -p web && tsc -p scripts",
     "lint": "eslint .",
     "format": "prettier --write .",

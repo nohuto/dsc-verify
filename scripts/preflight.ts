@@ -1,18 +1,18 @@
 // read only, calls only the GET helpers and prints finding codes, never bodies
 
-import { readConfig } from '../src/deployment-config.ts';
+import { readConfig } from '../src/deployment-config';
 import {
   getChannel,
   getCurrentUserId,
   getGuild,
   getGuildMember,
-} from '../src/providers/discord-rest.ts';
+} from '../src/providers/discord-rest';
 import type {
   ChannelSummary,
   RestContext,
   RestOutcome,
-} from '../src/providers/discord-rest.ts';
-import { evaluatePreflight } from '../src/coordinator/guild-preflight.ts';
+} from '../src/providers/discord-rest';
+import { evaluatePreflight } from '../src/coordinator/guild-preflight';
 
 function fail(message: string): never {
   console.error(message);

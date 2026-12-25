@@ -1,9 +1,7 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {
-    "types": ["node"],
-    "allowImportingTsExtensions": true,
-    "erasableSyntaxOnly": true
+    "types": ["node"]
   },
   "include": ["./**/*.ts", "../worker-configuration.d.ts"]
 }
